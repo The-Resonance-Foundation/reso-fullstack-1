@@ -112,11 +112,11 @@ function SlotChip({ slot }: { slot: TutorAvailability }) {
   const range = `${formatClock(slot.start_time)} to ${formatClock(slot.end_time)}`
 
   return (
-    <div className="group flex items-center justify-between gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50">
+    <div className="group flex items-start justify-between gap-1 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50">
       <span className="min-w-0">
-        <span className="block truncate">{range}</span>
+        <span className="block text-pretty">{range}</span>
         {slot.chapters?.name ? (
-          <span className="block truncate font-normal text-muted-foreground">
+          <span className="block break-words font-normal text-muted-foreground">
             {slot.chapters.name}
           </span>
         ) : null}
@@ -169,7 +169,7 @@ export function WeeklyAvailabilityGrid({
   }))
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
       {byDay.map(({ day, slots: daySlots }, index) => (
         <div
           key={day}
@@ -177,8 +177,8 @@ export function WeeklyAvailabilityGrid({
           style={{ "--stagger-index": index } as React.CSSProperties}
         >
           <p className="mb-2 text-sm font-semibold">
-            <span className="lg:hidden">{day}</span>
-            <span className="hidden lg:inline">{day.slice(0, 3)}</span>
+            <span className="xl:hidden">{day}</span>
+            <span className="hidden xl:inline">{day.slice(0, 3)}</span>
           </p>
           {daySlots.length ? (
             <div className="flex flex-col gap-1.5">

@@ -134,7 +134,7 @@ const COLUMNS: ColumnDef<VolunteerHour>[] = [
     header: "What they did",
     enableSorting: false,
     cell: ({ row }) => (
-      <p className="min-w-40 max-w-xs whitespace-pre-line text-muted-foreground">
+      <p className="min-w-28 max-w-xs whitespace-pre-line text-muted-foreground">
         {row.original.description || "No description"}
       </p>
     ),

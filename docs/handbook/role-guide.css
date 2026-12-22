@@ -109,8 +109,7 @@ tr:nth-child(even) td { background: rgba(243, 241, 234, 0.55); }
 figure.shot { margin: 10pt 0 14pt; page-break-inside: avoid; }
 figure.shot img {
   width: 100%; display: block; border-radius: 6pt;
-  outline: 1.25pt solid var(--navy);
-  outline-offset: -1.25pt;
+  border: 1.25pt solid var(--navy);
   box-shadow: 0 2pt 10pt rgba(42, 57, 123, 0.18);
 }
 figure.shot figcaption {
@@ -170,3 +169,9 @@ figure.shot figcaption {
 .contact-foot {
   text-align: center; color: var(--muted); font-size: 9pt; margin-top: 6pt;
 }
+
+/* Keep headings with what follows, and pictures and tables in one piece. */
+h2, h3 { break-after: avoid; }
+figure.shot { break-inside: avoid; overflow: hidden; }
+figure.shot img { display: block; break-inside: avoid; }
+.callout, tr { break-inside: avoid; }

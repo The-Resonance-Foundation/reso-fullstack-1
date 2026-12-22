@@ -62,7 +62,13 @@ export default function PrivacyPolicyPage() {
         <p>
           <strong>Technical data.</strong> Standard server logs (such as IP address and
           browser type) and the cookies needed to keep you signed in. We use Cloudflare
-          Turnstile to protect our forms from bots.
+          Turnstile to protect our forms from bots. If something breaks, an error report
+          helps us fix it.
+        </p>
+        <p>
+          <strong>Visitor statistics.</strong> We use Vercel Web Analytics to count visits
+          to our public pages, for example which pages are read and what kind of device is
+          used. It does not use cookies, and it does not run inside the member portal.
         </p>
       </LegalSection>
 
@@ -97,8 +103,8 @@ export default function PrivacyPolicyPage() {
         <p>
           We share information only with the service providers that run our
           infrastructure: Supabase (database and authentication), Vercel (website
-          hosting), Resend (transactional email), PayPal (donation processing), and
-          Cloudflare (bot protection). Each receives only what it needs to provide its
+          hosting and visitor statistics), Resend (transactional email), PayPal (donation
+          processing), Cloudflare (bot protection), and Sentry (error reports). Each receives only what it needs to provide its
           service. We may also disclose information when required by law or to protect
           the safety of a child.
         </p>

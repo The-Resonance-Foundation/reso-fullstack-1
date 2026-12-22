@@ -59,6 +59,10 @@ export default function DonatePage() {
               Every donation, no matter the size, helps make music education accessible to all. Pick
               an amount to see its impact, then finish securely on PayPal.
             </p>
+            <p>
+              The Resonance Foundation is a 501(c)(3) nonprofit. Donations are tax-deductible to the
+              extent allowed by law.
+            </p>
             <LineList items={impact} />
           </div>
           <DonatePicker />
@@ -110,6 +114,14 @@ export default function DonatePage() {
               <p>
                 Gifts fund scholarships, instruments and equipment, and community programs like
                 clinics, Lead To Succeed and performances.
+              </p>
+            </details>
+            <details>
+              <summary>Is my donation tax-deductible?</summary>
+              <p>
+                Yes, to the extent allowed by law. The Resonance Foundation is a 501(c)(3) nonprofit
+                organization. Keep your PayPal receipt for your records, and ask a tax advisor about
+                your own situation.
               </p>
             </details>
             <details>
