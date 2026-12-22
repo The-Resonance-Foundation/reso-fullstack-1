@@ -1,0 +1,12 @@
+[
+  {"id": "fundraiser", "when": "Jan 9", "title": "Annual Fundraiser", "detail": "January 9 to February 6", "about": "Our annual winter fundraiser. Friends and families pledge to power the season ahead.", "category": "fund", "href": "/donate", "cta": "Make a pledge"},
+  {"id": "maker-faire", "when": "Jan 24", "title": "Maker Faire", "detail": "10 AM to 4 PM, Frisco Discovery Center", "about": "Find The Resonance Foundation at the Maker Faire.", "category": "community"},
+  {"id": "saturyay", "when": "Mar 13", "title": "SaturYAY", "detail": "Also March 20, 10 AM to 12 PM, Kaleidoscope Park", "about": "Two Saturday mornings of music at Kaleidoscope Park.", "category": "community"},
+  {"id": "senior-spring", "when": "Apr", "title": "Senior Home Performance", "detail": "Date and location to be announced", "about": "Student musicians share an afternoon of music with senior home residents.", "category": "perform"},
+  {"id": "lead", "when": "May 24", "title": "Lead To Succeed 2027", "detail": "8 AM to 8 PM, venue to be announced", "about": "Our leadership camp for drum majors, section leaders and future leaders. Early sign-ups are open for school leadership teams.", "category": "learn", "href": "/programs#lts-signup", "cta": "Sign up early"},
+  {"id": "mmd", "when": "Jun 21", "title": "Make Music Day", "detail": "June 21", "about": "Free, open music-making in the community on the year’s longest day.", "category": "community"},
+  {"id": "clinics", "when": "Jul 12", "title": "Region Etude Release Clinics", "detail": "All week, all band instruments", "about": "Clinics for every band instrument the week the Region etudes are released, so students start strong.", "category": "learn", "href": "/programs#clinics", "cta": "Learn more"},
+  {"id": "senior-fall", "when": "Sep", "title": "Senior Home Performance", "detail": "Date and location to be announced", "about": "Our fall performance for senior home residents.", "category": "perform"},
+  {"id": "all-state", "when": "Oct", "title": "All-State Clinics", "detail": "October and November", "about": "Clinics to help students prepare for All-State auditions.", "category": "learn"},
+  {"id": "caroling", "when": "Dec", "title": "Christmas Caroling", "detail": "Dates and locations to be announced", "about": "Holiday caroling in the community to close out the season.", "category": "perform"}
+]

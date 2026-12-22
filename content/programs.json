@@ -7,32 +7,67 @@
       "name": "Woodwind",
       "shortDescription": "Flute, Clarinet, Saxophone & more",
       "description": "Learn to play flute, clarinet, saxophone, oboe, bassoon, and more. Our woodwind program covers proper breathing techniques, embouchure, and musical expression.",
-      "instruments": ["Flute", "Clarinet", "Saxophone", "Oboe", "Bassoon"],
-      "image": "DSC09476-woodwind.webp"
+      "instruments": [
+        "Flute",
+        "Clarinet",
+        "Saxophone",
+        "Oboe",
+        "Bassoon"
+      ],
+      "image": "home/clarinet-first-notes.webp",
+      "slogan": "Breath, tone and expression.",
+      "alt": "A mentor helps a young student try a clarinet mouthpiece",
+      "position": "50% 40%"
     },
     {
       "id": "brass",
       "name": "Brass",
       "shortDescription": "Trumpet, Trombone, Tuba & more",
       "description": "Master trumpet, trombone, French horn, tuba, and other brass instruments. Our brass program focuses on tone production, range development, and ensemble playing.",
-      "instruments": ["Trumpet", "Trombone", "French Horn", "Tuba", "Euphonium"],
-      "image": "DSC09671-brass.webp"
+      "instruments": [
+        "Trumpet",
+        "Trombone",
+        "French Horn",
+        "Tuba",
+        "Euphonium"
+      ],
+      "image": "home/trombone-quartet.webp",
+      "slogan": "Big sound, built right.",
+      "alt": "A student trombone quartet performing on stage",
+      "position": "50% 50%"
     },
     {
-      "id": "string",
-      "name": "String",
+      "id": "strings",
+      "name": "Strings",
       "shortDescription": "Guitar, Violin, Cello & more",
       "description": "Explore guitar, violin, viola, cello, and bass. Our string program teaches proper technique, music theory, and performance skills.",
-      "instruments": ["Guitar", "Violin", "Viola", "Cello", "Bass"],
-      "image": "DSC09568-string.webp"
+      "instruments": [
+        "Guitar",
+        "Violin",
+        "Viola",
+        "Cello",
+        "Bass"
+      ],
+      "image": "DSC09568-string.webp",
+      "slogan": "Technique, theory and performance.",
+      "alt": "A student plays guitar for others around a table at a community event",
+      "position": "35% 40%"
     },
     {
       "id": "vocal",
       "name": "Vocal",
       "shortDescription": "Classical, Contemporary & Choral",
       "description": "Develop your singing voice with our vocal program. Learn proper breathing, pitch control, vocal health, and performance techniques.",
-      "instruments": ["Classical", "Contemporary", "Choral", "Solo Performance"],
-      "image": "IMG_8912-vocal-ensemble.webp"
+      "instruments": [
+        "Classical",
+        "Contemporary",
+        "Choral",
+        "Solo Performance"
+      ],
+      "image": "home/holiday-choir-stonebriar.webp",
+      "slogan": "Find your voice.",
+      "alt": "Student singers in holiday hats performing at Stonebriar Centre",
+      "position": "50% 35%"
     }
   ],
   "instrumentsNote": "More available per request",

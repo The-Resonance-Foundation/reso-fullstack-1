@@ -1,0 +1,64 @@
+[
+  {
+    "id": "lead-to-succeed-confirmed",
+    "date": "December 2026",
+    "title": "Lead To Succeed is confirmed for May 24",
+    "summary": "Frank Troyka, Nathaniel Neugent and more clinicians will lead our leadership camp. Early sign-ups are now open for school leadership teams.",
+    "image": "camp-group.webp",
+    "alt": "Students at Lead To Succeed leadership camp",
+    "position": "50% 50%",
+    "story": [
+      "Our leadership camp for student musicians is officially set for May 24, 2027. Clinicians Frank Troyka and Nathaniel Neugent will lead the day, along with more clinicians we will announce soon. The venue will also be announced soon.",
+      "We are now accepting early sign-ups from schools that want to bring their leadership teams: drum majors, section leaders, band officers and students ready to step up. Band directors and student leaders can submit the early sign-up form to tell us about their school, and we will follow up with next steps."
+    ],
+    "link": {
+      "label": "Sign up your leadership team",
+      "href": "/programs#lts-signup"
+    }
+  },
+  {
+    "id": "stonebriar-holiday",
+    "date": "December 18, 2026",
+    "title": "Holiday music at Stonebriar Centre",
+    "summary": "Brass, flute, trombone and choral groups from Rock Hill High School Tri-M filled Stonebriar Centre with holiday music, and kids tried instruments for the first time.",
+    "image": "holiday-mall-performance.webp",
+    "alt": "Student performers in holiday hats at Stonebriar Centre",
+    "position": "50% 50%",
+    "story": [
+      "Our Christmas performance at Stonebriar Centre on December 18th was such a joyful way to kick off the holiday season! From a brass quintet and trumpet trio to a flute choir, trombone trio and choral group, the music filled the space with holiday cheer, and it was wonderful to see so many shoppers and families stop to listen and celebrate with us.",
+      "Kids also had the chance to try instruments for the first time, and their curiosity and excitement were the highlight of the day.",
+      "A huge thank you to the Rock Hill High School Tri-M, our partner for the event. We are so grateful to our 30 performers from Rock Hill High School for sharing their time, talent and holiday spirit. A special thanks as well to Stonebriar Centre for welcoming us and giving us the space to spread joy through music."
+    ]
+  },
+  {
+    "id": "village-on-the-park",
+    "date": "December 2026",
+    "title": "Christmas caroling at Village on the Park",
+    "summary": "Our woodwind and orchestra ensembles brought holiday favorites to the residents of Village on the Park Assisted Living in McKinney.",
+    "image": "village-on-the-park-caroling.webp",
+    "alt": "Student musicians with their instruments at Village on the Park Assisted Living",
+    "position": "50% 60%",
+    "story": [
+      "We had such a heartwarming time sharing holiday music with the residents! Our woodwind and orchestra ensembles filled the room with festive favorites, and it was wonderful to see so many smiling faces enjoying the season with us.",
+      "Moments like these remind us that music has the power to bring people together across every generation. Thank you to all the residents and staff for welcoming us so warmly and making this performance so special.",
+      "We are so grateful to the more than 30 performers from Rock Hill Tri-M for sharing their time, talent and holiday spirit. A special thanks to the Lumara Initiative for partnering with us to organize this event, and to the Village on the Park team for hosting us."
+    ]
+  },
+  {
+    "id": "season-2027",
+    "date": "December 2026",
+    "title": "Introducing the 2027 season",
+    "summary": "Our Annual Fundraiser opens a season of clinics, camp, concerts and caroling.",
+    "image": "stonebriar-sax-ensemble.webp",
+    "alt": "A student saxophone ensemble performing at Stonebriar Centre",
+    "position": "50% 50%",
+    "story": [
+      "Our Annual Fundraiser kicks things off January 9, followed by the Maker Faire at the Frisco Discovery Center on January 24, SaturYAY at Kaleidoscope Park in March and a spring senior home performance.",
+      "Lead To Succeed is May 24, Make Music Day is June 21 and Region Etude Release Clinics are the week of July 12. The fall brings another senior home performance and All-State clinics, and we close the year with Christmas caroling in December."
+    ],
+    "link": {
+      "label": "See the full calendar",
+      "href": "/events"
+    }
+  }
+]

@@ -9,11 +9,13 @@ export async function sendEmail({
   to,
   subject,
   html,
+  replyTo,
   mirrorToPersonal = true,
 }: {
   to: string
   subject: string
   html: string
+  replyTo?: string
   /**
    * Notifications also go to the member's personal address. Set false for
    * anything carrying a credential (password resets, magic links): a second
@@ -42,7 +44,7 @@ export async function sendEmail({
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ from, to: recipients, subject, html }),
+    body: JSON.stringify({ from, to: recipients, subject, html, reply_to: replyTo }),
   })
 
   if (!response.ok) {

@@ -1,0 +1,129 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { LegalPage, LegalSection } from "@/components/site/legal"
+import { routes } from "@/lib/routes"
+
+export const metadata: Metadata = {
+  title: "Terms of Service",
+  description:
+    "The terms that govern use of The Resonance Foundation website and member portal.",
+}
+
+const LAST_UPDATED = "August 23, 2026"
+const CONTACT_EMAIL = "administrator@theresonancefoundation.org"
+
+export default function TermsPage() {
+  return (
+    <LegalPage title="Terms of Service" updated={LAST_UPDATED}>
+
+      <LegalSection title="Acceptance of these terms">
+        <p>
+          By creating an account on or using the website and member portal of The
+          Resonance Foundation, a Texas nonprofit organization, you agree to these
+          terms and to our{" "}
+          <Link href={routes.privacy}>
+            Privacy Policy
+          </Link>
+          . If you do not agree, please do not use the portal.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Who may create an account">
+        <p>
+          Accounts are for parents or guardians enrolling their students, and for
+          tutors, chapter officers, and volunteers joining the program. Students
+          participate through their parent or guardian&rsquo;s account and do not
+          hold accounts themselves.
+        </p>
+        <p>
+          You are responsible for the accuracy of the information you provide and for
+          keeping your login credentials secure. Parents and guardians are responsible
+          for the student information they add to the portal.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Community conduct">
+        <p>
+          The portal exists to support music education for young students. You agree
+          to use it accordingly:
+        </p>
+        <ul>
+          <li>be respectful in messages and announcements: no harassment, abuse, or inappropriate content;</li>
+          <li>use messaging only for program-related communication;</li>
+          <li>do not attempt to access records that are not yours or probe the security of the service;</li>
+          <li>do not upload content you do not have the right to share.</li>
+        </ul>
+        <p>
+          For child-safety reasons, portal conversations involving families are
+          visible to the student&rsquo;s parent or guardian, and designated
+          organization leadership may review message history. Portal communication is
+          not private from the organization.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Volunteers and tutors">
+        <p>
+          Tutor, officer, and volunteer roles are granted and may be revoked at the
+          organization&rsquo;s discretion. Volunteer hours are recorded in the portal
+          and reviewed by chapter leadership before approval; service certificates
+          reflect approved hours only.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Donations">
+        <p>
+          Donations are processed by PayPal and support our nonprofit mission.
+          Donations are not fees for services and are generally non-refundable; for
+          questions about a donation, contact{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>
+            {CONTACT_EMAIL}
+          </a>
+          .
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Our content">
+        <p>
+          The website, portal, and materials we share (other than content you submit)
+          belong to The Resonance Foundation or are used with permission. You may not
+          copy or redistribute them outside the program without our consent.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Disclaimers and limitation of liability">
+        <p>
+          The portal is provided &ldquo;as is&rdquo; without warranties of any kind.
+          To the fullest extent permitted by law, The Resonance Foundation is not
+          liable for indirect, incidental, or consequential damages arising from use
+          of the service. Nothing in these terms limits liability that cannot be
+          limited under applicable law.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Ending an account">
+        <p>
+          You may stop using the portal and request account deletion at any time. We
+          may suspend or remove accounts that violate these terms or put members at
+          risk.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Governing law and changes">
+        <p>
+          These terms are governed by the laws of the State of Texas. If we make
+          material changes, we will update the date at the top of this page and notify
+          active members through the portal.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Contact">
+        <p>
+          The Resonance Foundation ·{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`}>
+            {CONTACT_EMAIL}
+          </a>
+        </p>
+      </LegalSection>
+    </LegalPage>
+  )
+}

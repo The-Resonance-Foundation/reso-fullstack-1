@@ -77,7 +77,7 @@ export function SignupForm({ variant, chapters = [] }: SignupFormProps) {
                 {chapters.map((chapter) => (
                   <option key={chapter.id} value={chapter.id}>
                     {chapter.name}
-                    {chapter.city ? ` — ${chapter.city}, ${chapter.state}` : ""}
+                    {chapter.city ? ` (${chapter.city}, ${chapter.state})` : ""}
                   </option>
                 ))}
               </NativeSelect>

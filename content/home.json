@@ -1,0 +1,26 @@
+{
+  "announcement": {
+    "text": "Our Fan Pledge fundraiser powers the whole 2027 season.",
+    "cta": "Make a pledge"
+  },
+  "gallery": [
+    { "file": "trumpet-first-notes.webp", "alt": "A young student buzzes on a trumpet mouthpiece during a lesson", "position": "50% 35%", "shape": "arch" },
+    { "file": "camp-warmup.webp", "alt": "Students warm up together at Lead To Succeed camp", "position": "50% 50%", "shape": "wide" },
+    { "file": "clarinet-first-notes.webp", "alt": "A mentor helps a young student try a clarinet mouthpiece", "position": "55% 40%", "shape": "arch" },
+    { "file": "stonebriar-sax-ensemble.webp", "alt": "A student saxophone ensemble performing at Stonebriar Centre", "position": "50% 50%", "shape": "wide" },
+    { "file": "flute-mentor-first-notes.webp", "alt": "A student mentor helps a young student try a flute", "position": "40% 40%", "shape": "arch" },
+    { "file": "holiday-choir-stonebriar.webp", "alt": "Student singers in holiday hats performing at Stonebriar Centre", "position": "50% 35%", "shape": "wide" }
+  ],
+  "chapterSteps": [
+    { "title": "Start a chapter", "body": "Gather a few committed musicians and a faculty sponsor at your high school. We walk you through setup with the Chapter Handbook." },
+    { "title": "Get trained and equipped", "body": "Chapter leaders get training from the foundation, plus help with method books, stands and reeds." },
+    { "title": "Teach the next section", "body": "Members give regular lessons to younger students in their feeder schools, in rotating cohorts all year long." },
+    { "title": "Perform and lead", "body": "Chapters plan community events with foundation support, from senior home concerts to Make Music Day." }
+  ],
+  "involved": [
+    { "title": "Students", "body": "Start your musical journey with free 45-minute lessons, group or individual. All ages and skill levels are welcome.", "cta": "Enroll", "href": "/enroll", "image": "mentor-lesson-bw.webp", "alt": "A student mentor coaches a young clarinet student", "position": "55% 40%" },
+    { "title": "Tutors and volunteers", "body": "Join 150+ tutors, 50+ volunteers and 30+ leadership officers. No teaching experience needed, and tutoring counts as volunteer hours.", "cta": "Join our team", "href": "/join", "image": "trumpet-mouthpiece-lesson.webp", "alt": "A student mentor helps a young student buzz on a trumpet mouthpiece", "position": "50% 42%" },
+    { "title": "Band directors", "body": "Host a chapter or bring our clinics and leadership camp to your program. We work around your schedule.", "cta": "Partner with us", "href": "/get-involved#directors", "image": "band-director-session.webp", "alt": "A guest clinician speaks to student leaders during a session", "position": "42% 40%" },
+    { "title": "Sponsors", "body": "Help cover clinician fees, venues and chapter startup kits. Local businesses can sponsor an event or a whole season.", "cta": "Become a sponsor", "href": "/get-involved#sponsors", "image": "holiday-sax-duo.webp", "alt": "Two student saxophonists in holiday hats performing at Stonebriar Centre", "position": "60% 40%" }
+  ]
+}
