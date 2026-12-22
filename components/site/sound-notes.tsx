@@ -1,9 +1,9 @@
 "use client"
 
 import { useEffect } from "react"
-import { ResonanceAudio } from "@/lib/marketing/resonance-audio"
+import { ResonanceAudio, SOUND_EVENT } from "@/components/site/resonance-audio"
 
-// Same notes as the original site: the hero maps a tap's horizontal position
+// The hero maps a tap's horizontal position
 // to a pitch, and each main nav item has its own.
 const TAP_SCALE = [220, 261.63, 293.66, 329.63, 392, 440, 523.25]
 const HOVER_SCALE = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33]
@@ -46,12 +46,12 @@ export function SoundNotes() {
     document.addEventListener("pointerdown", onPointerDown)
     document.addEventListener("mouseover", onMouseOver)
     document.addEventListener("click", onClick, true)
-    window.addEventListener("noc-sound", onSound)
+    window.addEventListener(SOUND_EVENT, onSound)
     return () => {
       document.removeEventListener("pointerdown", onPointerDown)
       document.removeEventListener("mouseover", onMouseOver)
       document.removeEventListener("click", onClick, true)
-      window.removeEventListener("noc-sound", onSound)
+      window.removeEventListener(SOUND_EVENT, onSound)
     }
   }, [])
 

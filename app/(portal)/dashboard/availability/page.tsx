@@ -5,8 +5,9 @@ import {
   WeeklyAvailabilityGrid,
 } from "@/components/portal/availability-panel"
 import { PageHeader } from "@/components/portal/page-header"
-import { getUserRoles, isTutorAccount } from "@/lib/auth/dal"
-import { getTutorAvailability } from "@/lib/data/phase23"
+import { getUserRoles } from "@/lib/auth/session"
+import { isTutorAccount } from "@/lib/auth/permissions"
+import { getTutorAvailability } from "@/lib/data/lessons"
 
 export const metadata: Metadata = {
   title: "Availability",
@@ -20,21 +21,13 @@ export default async function AvailabilityPage() {
   const [roles, slots] = await Promise.all([getUserRoles(), getTutorAvailability()])
   const tutorChapters = roles
     .filter((r) => r.role === "tutor" && r.chapter_id)
-    .map((r) => ({
-      id: r.chapter_id!,
-      name: r.chapters?.name ?? "Chapter",
-      slug: r.chapters?.slug ?? "",
-      city: null,
-      state: null,
-      status: "active" as const,
-      created_at: "",
-    }))
+    .map((r) => ({ id: r.chapter_id!, name: r.chapters?.name ?? "Chapter" }))
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="Availability"
-        description="Your weekly teaching windows. Officers and families use these to plan lessons."
+        description="The times you can teach each week. Officers and families use these to plan lessons."
         actions={<AddAvailabilityDialog chapters={tutorChapters} />}
       />
 

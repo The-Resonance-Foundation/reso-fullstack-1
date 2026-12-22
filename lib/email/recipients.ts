@@ -2,7 +2,7 @@ import "server-only"
 
 import { createAdminClient } from "@/lib/supabase/admin"
 
-/** Test accounts use a fake domain — never hand those to Resend. */
+/** Test accounts use a fake domain. Never hand those to Resend. */
 export function isDeliverable(email: string | null | undefined): email is string {
   return Boolean(email && !email.toLowerCase().endsWith("@resonance.test"))
 }
@@ -12,6 +12,9 @@ export function isDeliverable(email: string | null | undefined): email is string
  * notification address when they have set one. Callers keep addressing people
  * by their account email; this expands that list right before the send, so a
  * new email sender never has to remember the rule.
+ *
+ * profiles.email is not proof of who owns a row, so the extra address is added
+ * only when the account really signs in with the address being written to.
  *
  * Failures are swallowed: a lookup problem must degrade to "delivered to the
  * account email only", never to a dropped notification.
@@ -26,15 +29,20 @@ export async function expandRecipients(
     const admin = createAdminClient()
     const { data } = await admin
       .from("profiles")
-      .select("email, notification_email")
+      .select("id, email, notification_email")
       .not("notification_email", "is", null)
       .in("email", primary)
 
-    const extras = (data ?? [])
-      .map((row) => row.notification_email)
-      .filter(isDeliverable)
+    const extras = await Promise.all(
+      (data ?? []).map(async (row) => {
+        const { data: account } = await admin.auth.admin.getUserById(row.id)
+        const signsInWithIt =
+          account.user?.email?.toLowerCase() === row.email?.toLowerCase()
+        return signsInWithIt ? row.notification_email : null
+      })
+    )
 
-    return [...new Set([...primary, ...extras])]
+    return [...new Set([...primary, ...extras.filter(isDeliverable)])]
   } catch (error) {
     console.error("expandRecipients", error)
     return primary

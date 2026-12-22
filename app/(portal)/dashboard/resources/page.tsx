@@ -1,18 +1,19 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
-import { AddResourceDialog, ResourcesList } from "@/components/portal/resources-panel"
+import { AddResourceDialog } from "@/components/portal/add-resource-dialog"
+import { ResourcesList } from "@/components/portal/resources-panel"
 import { PageHeader } from "@/components/portal/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  canManageLessons,
   canAccessPortalFeatures,
-  getUserRoles,
   isTutorAccount,
-} from "@/lib/auth/dal"
-import {
-  getAssignedStudentsForTutor,
-  getResourcesForUser,
-} from "@/lib/data/phase23"
+  runsChapter,
+  tutorsInChapter,
+} from "@/lib/auth/role-rules"
+import { getUserRoles, verifySession } from "@/lib/auth/session"
+import { getAllChapters } from "@/lib/data/chapters"
+import { getAssignedStudentsForTutor } from "@/lib/data/tutoring"
+import { getResourcesForUser } from "@/lib/data/resources"
 
 export const metadata: Metadata = {
   title: "Resources",
@@ -20,72 +21,42 @@ export const metadata: Metadata = {
 }
 
 export default async function ResourcesPage() {
-  const [isTutor, canManage, hasRole, roles] = await Promise.all([
-    isTutorAccount(),
-    canManageLessons(),
-    canAccessPortalFeatures(),
-    getUserRoles(),
-  ])
+  const [user, roles] = await Promise.all([verifySession(), getUserRoles()])
+  if (!canAccessPortalFeatures(roles)) redirect("/dashboard")
 
-  if (!hasRole) redirect("/dashboard")
-
-  const chapterOptions = roles
-    .filter((r) => r.chapter_id)
-    .reduce(
-      (acc, r) => {
-        if (!r.chapter_id) return acc
-        if (!acc.some((c) => c.id === r.chapter_id)) {
-          acc.push({
-            id: r.chapter_id,
-            name: r.chapters?.name ?? "Chapter",
-            slug: r.chapters?.slug ?? "",
-            city: null,
-            state: null,
-            status: "active" as const,
-            created_at: "",
-          })
-        }
-        return acc
-      },
-      [] as Array<{
-        id: string
-        name: string
-        slug: string
-        city: null
-        state: null
-        status: "active"
-        created_at: string
-      }>
-    )
-
-  const [resources, assignedStudents] = await Promise.all([
+  const [allChapters, resources, myStudents] = await Promise.all([
+    getAllChapters(),
     getResourcesForUser(),
-    isTutor ? getAssignedStudentsForTutor() : Promise.resolve([]),
+    isTutorAccount(roles) ? getAssignedStudentsForTutor() : [],
   ])
 
-  const canAddResources = isTutor || canManage
+  const chapters = allChapters.filter(
+    (chapter) => runsChapter(roles, chapter.id) || tutorsInChapter(roles, chapter.id)
+  )
+  const deletableIds = resources
+    .filter(
+      ({ chapter_id, uploaded_by }) =>
+        runsChapter(roles, chapter_id) ||
+        (uploaded_by === user.id && tutorsInChapter(roles, chapter_id))
+    )
+    .map((resource) => resource.id)
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <PageHeader
         title="Resources"
-        description="Chapter and student-specific learning materials."
+        description="Sheet music, links, and files shared with you."
         actions={
-          canAddResources ? (
-            <AddResourceDialog
-              chapters={chapterOptions}
-              students={isTutor ? assignedStudents : undefined}
-            />
-          ) : null
+          chapters.length ? <AddResourceDialog chapters={chapters} students={myStudents} /> : null
         }
       />
 
       <Card className="animate-fade-up">
         <CardHeader>
-          <CardTitle className="text-lg">Available resources</CardTitle>
+          <CardTitle className="text-lg">Shared with you</CardTitle>
         </CardHeader>
         <CardContent>
-          <ResourcesList resources={resources} canDelete={canManage} />
+          <ResourcesList resources={resources} deletableIds={deletableIds} />
         </CardContent>
       </Card>
     </div>

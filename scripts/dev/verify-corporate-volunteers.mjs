@@ -4,24 +4,9 @@
  *
  * Usage: node scripts/dev/verify-corporate-volunteers.mjs
  */
-import { readFileSync } from "node:fs"
-import { join, dirname } from "node:path"
-import { fileURLToPath } from "node:url"
-import pg from "pg"
+import { createDbClient } from "../db.mjs"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
-try {
-  const raw = readFileSync(join(root, ".env.local"), "utf8")
-  for (const line of raw.split("\n")) {
-    const t = line.trim()
-    if (!t || t.startsWith("#")) continue
-    const eq = t.indexOf("=")
-    if (eq === -1) continue
-    if (!process.env[t.slice(0, eq)]) process.env[t.slice(0, eq)] = t.slice(eq + 1)
-  }
-} catch {}
-
-const client = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL })
+const client = createDbClient()
 await client.connect()
 
 let pass = 0

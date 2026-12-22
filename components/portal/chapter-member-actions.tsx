@@ -3,32 +3,15 @@
 import { useMemo } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Users } from "lucide-react"
-import { toast } from "sonner"
-import {
-  deleteTutor,
-  deleteVolunteer,
-  type MemberActionState,
-} from "@/app/actions/member-management"
+import { removeUserRole } from "@/app/actions/admin"
+import { ConfirmActionButton } from "@/components/forms/confirm-action-button"
 import { StatusBadge } from "@/components/portal/status-badge"
 import { Button } from "@/components/ui/button"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DataTable } from "@/components/ui/data-table"
 import { EmptyState } from "@/components/ui/empty-state"
-import type { ChapterMember } from "@/lib/auth/dal"
+import type { ChapterMember } from "@/lib/data/members"
 
 type MemberType = "tutor" | "volunteer"
-
-async function removeMember(memberType: MemberType, userRoleId: string, fullName: string) {
-  const formData = new FormData()
-  formData.set("userRoleId", userRoleId)
-  const action = memberType === "tutor" ? deleteTutor : deleteVolunteer
-  const result: MemberActionState = await action(undefined, formData)
-  if (result?.success) {
-    toast.success(result.message ?? `${fullName} removed.`)
-  } else if (result?.message) {
-    toast.error(result.message)
-  }
-}
 
 function MemberRowActions({
   member,
@@ -39,20 +22,21 @@ function MemberRowActions({
 }) {
   return (
     <div className="flex justify-end">
-      <ConfirmDialog
+      <ConfirmActionButton
         trigger={
-          <Button
-            size="sm"
-            variant="outline"
-            className="border-destructive text-destructive hover:bg-destructive/10"
-          >
+          <Button size="sm" variant="destructiveOutline">
             Remove
           </Button>
         }
-        title={`Remove ${memberType}`}
-        description={`This deletes ${member.fullName}'s ${memberType} role, their linked application, and their portal account if they have no other roles. This cannot be undone.`}
+        title={`Remove ${member.fullName} as a ${memberType}?`}
+        description={
+          memberType === "tutor"
+            ? "This ends their student assignments and cancels their upcoming lessons in this chapter. Families get an email. They can still sign in and read their messages."
+            : "They lose the volunteer role but can still sign in and see their hours and certificates."
+        }
         confirmLabel="Remove"
-        onConfirm={() => removeMember(memberType, member.userRoleId, member.fullName)}
+        action={removeUserRole}
+        fields={{ userRoleId: member.userRoleId }}
       />
     </div>
   )
@@ -61,9 +45,11 @@ function MemberRowActions({
 export function ChapterMembersTable({
   members,
   memberType,
+  canRemove = true,
 }: {
   members: ChapterMember[]
   memberType: MemberType
+  canRemove?: boolean
 }) {
   const columns = useMemo<ColumnDef<ChapterMember>[]>(
     () => [
@@ -95,25 +81,26 @@ export function ChapterMembersTable({
       {
         id: "actions",
         header: "",
-        cell: ({ row }) => <MemberRowActions member={row.original} memberType={memberType} />,
+        enableSorting: false,
+        cell: ({ row }) =>
+          canRemove ? <MemberRowActions member={row.original} memberType={memberType} /> : null,
       },
     ],
-    [memberType]
+    [memberType, canRemove]
   )
 
   return (
     <DataTable
       columns={columns}
       data={members}
-      searchPlaceholder={`Search ${memberType}s...`}
-      pageSize={10}
+      searchPlaceholder={`Search ${memberType}s`}
       emptyState={
         <EmptyState
           icon={<Users aria-hidden />}
           title={`No ${memberType}s yet`}
           description={`${
             memberType === "tutor" ? "Tutors" : "Volunteers"
-          } in your chapter will appear here once accepted from the applicant pipeline.`}
+          } show up here once you accept them on the Applicants page.`}
         />
       }
     />

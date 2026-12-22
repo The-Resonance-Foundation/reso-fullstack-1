@@ -1,105 +1,29 @@
-export type PaypalWebhookHeaders = {
-  transmissionId: string
-  transmissionTime: string
-  transmissionSig: string
-  certUrl: string
-  authAlgo: string
-}
+import "server-only"
 
-export function extractPaypalWebhookHeaders(
-  headers: Headers
-): PaypalWebhookHeaders | null {
-  const transmissionId = headers.get("paypal-transmission-id")
-  const transmissionTime = headers.get("paypal-transmission-time")
-  const transmissionSig = headers.get("paypal-transmission-sig")
-  const certUrl = headers.get("paypal-cert-url")
-  const authAlgo = headers.get("paypal-auth-algo")
+import { paypalRequest } from "@/lib/paypal/client"
+import { readSignature } from "@/lib/paypal/signature"
 
-  if (
-    !transmissionId ||
-    !transmissionTime ||
-    !transmissionSig ||
-    !certUrl ||
-    !authAlgo
-  ) {
-    return null
-  }
+/** Lets local tests post events without a PayPal account. Never on a deployment. */
+const skipsVerification = () =>
+  process.env.PAYPAL_SKIP_VERIFY === "true" &&
+  process.env.NODE_ENV !== "production" &&
+  !process.env.VERCEL_ENV
 
-  return {
-    transmissionId,
-    transmissionTime,
-    transmissionSig,
-    certUrl,
-    authAlgo,
-  }
-}
+/** Asks PayPal whether it really sent this. `rawBody` must be valid JSON. */
+export async function isFromPaypal(rawBody: string, headers: Headers): Promise<boolean> {
+  if (skipsVerification()) return true
 
-export async function verifyPaypalWebhookSignature(
-  rawBody: string,
-  webhookHeaders: PaypalWebhookHeaders
-): Promise<boolean> {
-  const clientId = process.env.PAYPAL_CLIENT_ID
-  const clientSecret = process.env.PAYPAL_CLIENT_SECRET
+  const signature = readSignature(headers)
+  if (!signature) return false
   const webhookId = process.env.PAYPAL_WEBHOOK_ID
-  const apiBase =
-    process.env.PAYPAL_API_BASE ?? "https://api-m.sandbox.paypal.com"
+  if (!webhookId) throw new Error("PAYPAL_WEBHOOK_ID is not set")
 
-  if (!clientId || !clientSecret || !webhookId) {
-    console.error("PayPal webhook env vars not configured")
-    return false
-  }
-
-  let webhookEvent: unknown
-  try {
-    webhookEvent = JSON.parse(rawBody)
-  } catch {
-    return false
-  }
-
-  const tokenResponse = await fetch(`${apiBase}/v1/oauth2/token`, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: "grant_type=client_credentials",
-  })
-
-  if (!tokenResponse.ok) {
-    console.error("PayPal token request failed", await tokenResponse.text())
-    return false
-  }
-
-  const tokenData = (await tokenResponse.json()) as { access_token?: string }
-  if (!tokenData.access_token) return false
-
-  const verifyResponse = await fetch(
-    `${apiBase}/v1/notifications/verify-webhook-signature`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${tokenData.access_token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        auth_algo: webhookHeaders.authAlgo,
-        cert_url: webhookHeaders.certUrl,
-        transmission_id: webhookHeaders.transmissionId,
-        transmission_sig: webhookHeaders.transmissionSig,
-        transmission_time: webhookHeaders.transmissionTime,
-        webhook_id: webhookId,
-        webhook_event: webhookEvent,
-      }),
-    }
+  // The event goes back exactly as it came. Re-encoding it can change how
+  // accents are written, and then the signature no longer matches.
+  const fields = JSON.stringify({ ...signature, webhook_id: webhookId })
+  const result = await paypalRequest(
+    "/v1/notifications/verify-webhook-signature",
+    `${fields.slice(0, -1)},"webhook_event":${rawBody}}`
   )
-
-  if (!verifyResponse.ok) {
-    console.error("PayPal verify request failed", await verifyResponse.text())
-    return false
-  }
-
-  const verifyData = (await verifyResponse.json()) as {
-    verification_status?: string
-  }
-  return verifyData.verification_status === "SUCCESS"
+  return (result as { verification_status?: string }).verification_status === "SUCCESS"
 }

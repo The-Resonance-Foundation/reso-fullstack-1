@@ -1,5 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
+import { NoteMark } from "@/components/note-mark"
 import { routes } from "@/lib/routes"
 import { imagePath } from "@/lib/utils"
 
@@ -28,20 +29,14 @@ export function Photo({ file, alt, position, sizes, className = "", priority }: 
   )
 }
 
-export function ArchPattern({ fill = "#EDE9E8" }: { fill?: string }) {
+/** The arch-window pattern, drifting as the page scrolls. */
+export function ArchPattern({ white, drift = 0.45 }: { white?: boolean; drift?: number }) {
   return (
-    <svg className="rf-pattern" aria-hidden="true">
-      <defs>
-        <pattern id="arch" width="160" height="225" patternUnits="userSpaceOnUse">
-          <path
-            d="M0 0 H160 V225 H0 Z M15 219 V65 A65 65 0 0 1 145 65 V219 Q80 171 15 219 Z"
-            fill={fill}
-            fillRule="evenodd"
-          />
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#arch)" />
-    </svg>
+    <div
+      className={`rf-pattern${white ? " rf-pattern-white" : ""}`}
+      data-parallax={drift}
+      aria-hidden="true"
+    />
   )
 }
 
@@ -59,9 +54,10 @@ type PageHeroProps = {
 export function PageHero({ page, title, lede, photo, dark, children }: PageHeroProps) {
   return (
     <section className={`rf-page-hero${dark ? " rf-dark" : ""}`}>
-      <ArchPattern fill={dark ? "#232D52" : undefined} />
+      <ArchPattern white={dark} />
+      {!photo && <NoteMark className="rf-hero-mark" />}
       <div className={`rf-wrap${photo ? " rf-has-photo" : ""}`}>
-        <div className="rf-hero-text">
+        <div className="rf-hero-text" data-hero-fade>
           <nav className="rf-crumbs" aria-label="Breadcrumb">
             <Link href={routes.home}>Home</Link>
             <span aria-hidden="true">/</span>
@@ -92,6 +88,7 @@ export function GiveBox({ title, body, children }: GiveBoxProps) {
   return (
     <section className="rf-wrap rf-give">
       <div className="rf-give-box">
+        <NoteMark className="rf-deco" />
         <div>
           <h2>{title}</h2>
           <p>{body}</p>
@@ -99,6 +96,45 @@ export function GiveBox({ title, body, children }: GiveBoxProps) {
         {children}
       </div>
     </section>
+  )
+}
+
+export function ExternalLink(props: Omit<React.ComponentProps<"a">, "target" | "rel">) {
+  return <a {...props} target="_blank" rel="noopener noreferrer" />
+}
+
+/** A number that counts up when it scrolls into view, with its caption. */
+export function Stat({ value, label }: { value?: string; label: string }) {
+  return (
+    <div>
+      <b data-count>{value}</b>
+      {label}
+    </div>
+  )
+}
+
+/** Short headed paragraphs, laid out by the grid around them. */
+export function Items({
+  items,
+  className = "rf-item",
+}: {
+  items: readonly { title: string; body: string }[]
+  className?: string
+}) {
+  return items.map((item) => (
+    <div key={item.title} className={className}>
+      <h3>{item.title}</h3>
+      <p>{item.body}</p>
+    </div>
+  ))
+}
+
+/** The oversized outlined year behind the season listings. */
+export function SeasonYear() {
+  return (
+    <p className="rf-season-year" data-parallax="0.25" aria-hidden="true">
+      2027
+    </p>
   )
 }
 

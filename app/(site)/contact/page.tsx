@@ -2,13 +2,14 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Field } from "@/components/site/field"
 import { SiteForm } from "@/components/site/site-form"
-import { Mark, PageHero } from "@/components/site/ui"
+import { ExternalLink, Mark, PageHero } from "@/components/site/ui"
 import { siteConfig } from "@/lib/config/site"
 import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "Contact",
   description: "We would love to hear from you. Get in touch with The Resonance Foundation.",
+  alternates: { canonical: routes.contact },
 }
 
 /** Keys are the ?topic= values other pages link with. */
@@ -58,17 +59,17 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
               <div>
                 <dt>Instagram</dt>
                 <dd>
-                  <a href={social.instagram.url} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink href={social.instagram.url}>
                     {social.instagram.handle}
-                  </a>
+                  </ExternalLink>
                 </dd>
               </div>
               <div>
                 <dt>Facebook</dt>
                 <dd>
-                  <a href={social.facebook.url} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink href={social.facebook.url}>
                     {social.facebook.name}
-                  </a>
+                  </ExternalLink>
                 </dd>
               </div>
               <div>

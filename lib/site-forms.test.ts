@@ -22,13 +22,15 @@ describe("buildSiteForm", () => {
     expect(buildSiteForm(form(contact))).toMatchObject({
       subject: "Website message: Region clinics",
       replyTo: "sam@example.com",
-      html: expect.stringContaining("Line one<br/>Line two"),
+      html: { value: expect.stringContaining("Line one<br/>Line two") },
     })
   })
 
   it("escapes HTML and ignores fields the form does not have", () => {
     const built = buildSiteForm(form({ ...contact, Name: "<b>x</b>", Extra: "nope" }))
-    expect(built).toMatchObject({ html: expect.stringContaining("&lt;b&gt;x&lt;/b&gt;") })
+    expect(built).toMatchObject({
+      html: { value: expect.stringContaining("&lt;b&gt;x&lt;/b&gt;") },
+    })
     expect(JSON.stringify(built)).not.toContain("nope")
   })
 
@@ -45,8 +47,14 @@ describe("buildSiteForm", () => {
       })
     )
     expect(built).toMatchObject({
-      html: expect.stringContaining("Drum majors, Section leaders"),
+      html: { value: expect.stringContaining("Drum majors, Section leaders") },
     })
+  })
+
+  it("refuses a reply address that could add email headers", () => {
+    for (const Email of ["a@example.com\r\nBcc: b@example.com", "a@example.com, b@example.com"]) {
+      expect(buildSiteForm(form({ ...contact, Email }))).toHaveProperty("error")
+    }
   })
 
   it("rejects missing fields, bad emails and unknown forms", () => {

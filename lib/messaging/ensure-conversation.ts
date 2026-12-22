@@ -2,6 +2,7 @@ import "server-only"
 
 import { createAdminClient } from "@/lib/supabase/admin"
 
+/** Opens the chat between a student's parent and their tutor, once. */
 export async function ensureTutorStudentConversation({
   studentId,
   tutorUserId,
@@ -10,70 +11,42 @@ export async function ensureTutorStudentConversation({
   studentId: string
   tutorUserId: string
   chapterId: string
-}) {
+}): Promise<{ conversationId: string; error?: undefined } | { error: string; conversationId?: undefined }> {
   const admin = createAdminClient()
-
   const { data: student } = await admin
     .from("students")
     .select("parent_user_id")
     .eq("id", studentId)
     .maybeSingle()
+  if (!student) return { error: "We couldn't find the student's parent." }
 
-  if (!student?.parent_user_id) {
-    return { error: "Student or parent not found." }
-  }
-
-  const { data: existing } = await admin
+  const pair = { student_id: studentId, tutor_user_id: tutorUserId }
+  const { error: createError } = await admin
+    .from("conversations")
+    .upsert(
+      { ...pair, chapter_id: chapterId, conversation_type: "tutor_student" },
+      { onConflict: "student_id,tutor_user_id", ignoreDuplicates: true }
+    )
+  const { data: conversation } = await admin
     .from("conversations")
     .select("id")
-    .eq("student_id", studentId)
-    .eq("tutor_user_id", tutorUserId)
+    .match(pair)
     .maybeSingle()
-
-  let conversationId = existing?.id
-
-  if (!conversationId) {
-    const { data: created, error } = await admin
-      .from("conversations")
-      .insert({
-        chapter_id: chapterId,
-        student_id: studentId,
-        tutor_user_id: tutorUserId,
-        conversation_type: "tutor_student",
-      })
-      .select("id")
-      .single()
-
-    if (error || !created) {
-      return { error: error?.message ?? "Could not create conversation." }
-    }
-    conversationId = created.id
+  if (createError || !conversation) {
+    console.error("ensureTutorStudentConversation", createError?.message)
+    return { error: "The chat could not be opened." }
   }
 
-  const memberIds = [student.parent_user_id, tutorUserId]
-  for (const userId of memberIds) {
-    await admin.from("conversation_members").upsert(
-      { conversation_id: conversationId, user_id: userId },
-      { onConflict: "conversation_id,user_id", ignoreDuplicates: true }
-    )
+  const { error: memberError } = await admin.from("conversation_members").upsert(
+    [student.parent_user_id, tutorUserId].map((userId) => ({
+      conversation_id: conversation.id,
+      user_id: userId,
+    })),
+    { onConflict: "conversation_id,user_id", ignoreDuplicates: true }
+  )
+  if (memberError) {
+    console.error("ensureTutorStudentConversation", memberError.message)
+    return { error: "The parent and tutor could not be added to their chat." }
   }
-
-  return { conversationId }
-}
-
-export async function backfillTutorStudentConversations() {
-  const admin = createAdminClient()
-  const { data: assignments } = await admin
-    .from("student_tutor_assignments")
-    .select("student_id, tutor_user_id, chapter_id")
-    .eq("status", "active")
-
-  for (const row of assignments ?? []) {
-    if (!row.tutor_user_id) continue
-    await ensureTutorStudentConversation({
-      studentId: row.student_id,
-      tutorUserId: row.tutor_user_id,
-      chapterId: row.chapter_id,
-    })
-  }
+  return { conversationId: conversation.id }
 }

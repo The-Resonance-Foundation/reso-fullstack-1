@@ -1,10 +1,5 @@
-import {
-  CircleDollarSign,
-  ScrollText,
-  ShieldCheck,
-  type LucideIcon,
-} from "lucide-react"
-import { timeAgo } from "@/lib/utils"
+import { TimeAgo } from "@/components/time-ago"
+import { CircleDollarSign, ScrollText, ShieldCheck, type LucideIcon } from "lucide-react"
 import type { ActivityItem } from "@/lib/data/dashboard"
 
 const ACTION_ICONS: Record<string, LucideIcon> = {
@@ -14,19 +9,6 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
 }
 
 export function ActivityFeed({ items }: { items: ActivityItem[] }) {
-  if (!items.length) {
-    return (
-      <div className="flex flex-col items-center gap-2 py-8 text-center">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
-          <ScrollText className="h-5 w-5 text-muted-foreground" aria-hidden />
-        </span>
-        <p className="text-sm text-muted-foreground">
-          Activity will appear here as your team works.
-        </p>
-      </div>
-    )
-  }
-
   return (
     <ol className="space-y-1">
       {items.map((item, index) => {
@@ -41,10 +23,10 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
               <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">{item.summary}</p>
+              <p className="text-sm">{item.summary}</p>
               <p className="text-xs text-muted-foreground">
-                {item.actorName ? `${item.actorName} · ` : ""}
-                {timeAgo(item.createdAt)}
+                {item.actorName ? `${item.actorName}, ` : ""}
+                <TimeAgo at={item.createdAt} />
               </p>
             </div>
           </li>

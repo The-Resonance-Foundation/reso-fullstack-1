@@ -1,16 +1,18 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import FullCalendar from "@fullcalendar/react"
 import dayGridPlugin from "@fullcalendar/daygrid"
 import interactionPlugin from "@fullcalendar/interaction"
 import { EmptyState } from "@/components/ui/empty-state"
 import { CalendarDays } from "lucide-react"
-import type { CalendarItem } from "@/lib/data/phase23"
+import type { CalendarItem } from "@/lib/data/events"
+import { toLocalInputValue } from "@/lib/format/date"
+import { routes } from "@/lib/routes"
 import "./calendar-view.css"
 
-const LESSON_COLOR = "#6b1f3a"
-const EVENT_COLOR = "#d97706"
-const EVENT_BORDER_COLOR = "#b45309"
+const LESSON_COLOR = "var(--navy)"
+const EVENT_COLOR = "var(--gold)"
 
 function CalendarLegend() {
   return (
@@ -36,6 +38,8 @@ function CalendarLegend() {
 }
 
 export function CalendarView({ items }: { items: CalendarItem[] }) {
+  const router = useRouter()
+
   if (!items.length) {
     return (
       <div className="portal-calendar">
@@ -43,21 +47,27 @@ export function CalendarView({ items }: { items: CalendarItem[] }) {
         <EmptyState
           icon={<CalendarDays aria-hidden />}
           title="Nothing on the calendar yet"
-          description="Lessons and events you can access will show up here."
+          description="Your lessons and events will show up here."
         />
       </div>
     )
   }
 
-  const events = items.map((item) => ({
-    id: `${item.type}-${item.id}`,
-    title: item.title,
-    start: item.start,
-    end: item.end,
-    backgroundColor: item.type === "lesson" ? LESSON_COLOR : EVENT_COLOR,
-    borderColor: item.type === "lesson" ? LESSON_COLOR : EVENT_BORDER_COLOR,
-    textColor: item.type === "lesson" ? "#faf7f2" : undefined,
-  }))
+  // Wall-clock times, so everyone sees Central time wherever they are.
+  const events = items.map((item) => {
+    const isLesson = item.type === "lesson"
+    const color = isLesson ? LESSON_COLOR : EVENT_COLOR
+    return {
+      id: `${item.type}-${item.id}`,
+      title: item.title,
+      start: toLocalInputValue(item.start),
+      end: toLocalInputValue(item.end),
+      url: isLesson ? routes.portal.lessons : `${routes.portal.events}/${item.id}`,
+      backgroundColor: color,
+      borderColor: color,
+      textColor: isLesson ? "var(--primary-foreground)" : "var(--navy-deep)",
+    }
+  })
 
   return (
     <div className="portal-calendar rounded-lg border border-border bg-card p-3">
@@ -65,7 +75,12 @@ export function CalendarView({ items }: { items: CalendarItem[] }) {
       <FullCalendar
         plugins={[dayGridPlugin, interactionPlugin]}
         initialView="dayGridMonth"
+        now={() => toLocalInputValue(Date.now())}
         events={events}
+        eventClick={({ event, jsEvent }) => {
+          jsEvent.preventDefault()
+          router.push(event.url)
+        }}
         height="auto"
         headerToolbar={{
           left: "prev,next today",

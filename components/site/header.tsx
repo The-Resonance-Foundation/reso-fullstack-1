@@ -1,36 +1,48 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import * as Dropdown from "@radix-ui/react-dropdown-menu"
-import { ChevronDown, Menu, Volume2, VolumeX, X } from "lucide-react"
+import {
+  CalendarHeart,
+  ChevronDown,
+  Drum,
+  GraduationCap,
+  HeartHandshake,
+  Menu,
+  Music,
+  Newspaper,
+  School,
+  Star,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react"
 import { Brand } from "@/components/site/brand"
-import { poppins } from "@/components/site/font"
+import { SoundToggle } from "@/components/site/sound-toggle"
 import home from "@/content/home.json"
-import { readMuted, storeMuted } from "@/lib/marketing/resonance-audio"
 import { routes } from "@/lib/routes"
 
-type NavItem = {
-  label: string
-  href?: string
-  items?: { label: string; note: string; href: string }[]
-}
+type MenuItem = { label: string; note: string; href: string; icon: LucideIcon }
+type NavItem =
+  | { label: string; href: string; items?: never }
+  | { label: string; items: MenuItem[] }
 
 const nav: NavItem[] = [
   {
     label: "About",
     items: [
-      { label: "Our story", note: "Mission, values and what we do", href: routes.about },
-      { label: "News", note: "Updates from chapters and events", href: routes.news },
+      { label: "Our story", note: "Mission, values and what we do", href: routes.about, icon: School },
+      { label: "News", note: "Updates from chapters and events", href: routes.news, icon: Newspaper },
     ],
   },
   {
     label: "Programs",
     items: [
-      { label: "Music lessons", note: "Woodwind, brass, strings and vocal", href: routes.programs },
-      { label: "Lead To Succeed", note: "Our one-day leadership camp", href: `${routes.programs}#lead` },
-      { label: "Region clinics", note: "The week the etudes come out", href: `${routes.programs}#clinics` },
-      { label: "Performances", note: "Where our students play", href: `${routes.programs}#perform` },
+      { label: "Music lessons", note: "Woodwind, brass, strings and vocal", href: routes.programs, icon: Music },
+      { label: "Lead To Succeed", note: "Our one-day leadership camp", href: `${routes.programs}#lead`, icon: Star },
+      { label: "Region clinics", note: "The week the etudes come out", href: `${routes.programs}#clinics`, icon: Drum },
+      { label: "Performances", note: "Where our students play", href: `${routes.programs}#perform`, icon: CalendarHeart },
     ],
   },
   { label: "Chapters", href: routes.chapters },
@@ -38,40 +50,14 @@ const nav: NavItem[] = [
   {
     label: "Get Involved",
     items: [
-      { label: "Enroll", note: "Free lessons for students", href: routes.enroll },
-      { label: "Join our team", note: "Tutor, officer or volunteer", href: routes.join },
-      { label: "All the ways to help", note: "Teach, perform, lead or give", href: routes.getInvolved },
+      { label: "Enroll", note: "Free lessons for students", href: routes.enroll, icon: GraduationCap },
+      { label: "Join our team", note: "Tutor, officer or volunteer", href: routes.join, icon: Users },
+      { label: "All the ways to help", note: "Teach, perform, lead or give", href: routes.getInvolved, icon: HeartHandshake },
     ],
   },
   { label: "FAQ", href: routes.faq },
   { label: "Contact", href: routes.contact },
 ]
-
-function subscribeMuted(onChange: () => void) {
-  window.addEventListener("noc-sound", onChange)
-  window.addEventListener("storage", onChange)
-  return () => {
-    window.removeEventListener("noc-sound", onChange)
-    window.removeEventListener("storage", onChange)
-  }
-}
-
-function SoundToggle() {
-  const muted = useSyncExternalStore(subscribeMuted, readMuted, () => false)
-  const Icon = muted ? VolumeX : Volume2
-  return (
-    <button
-      type="button"
-      className="rf-sound"
-      onClick={() => {
-        storeMuted(!muted)
-        window.dispatchEvent(new CustomEvent("noc-sound", { detail: { muted: !muted } }))
-      }}
-    >
-      <Icon size={16} aria-hidden /> {muted ? "Sound off" : "Sound on"}
-    </button>
-  )
-}
 
 export function SiteHeader({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [open, setOpen] = useState(false)
@@ -117,12 +103,15 @@ export function SiteHeader({ isAuthenticated }: { isAuthenticated: boolean }) {
                   </Dropdown.Trigger>
                   <Dropdown.Portal>
                     {/* Portals render in <body>, so the menu carries the theme classes itself. */}
-                    <Dropdown.Content className={`${poppins.variable} rf rf-menu`} align="start" sideOffset={8}>
+                    <Dropdown.Content className="rf rf-menu" align="start" sideOffset={8}>
                       {entry.items.map((item) => (
                         <Dropdown.Item key={item.label} asChild>
                           <Link href={item.href}>
-                            <b>{item.label}</b>
-                            {item.note}
+                            <item.icon size={20} strokeWidth={1.8} aria-hidden />
+                            <span>
+                              <b>{item.label}</b>
+                              {item.note}
+                            </span>
                           </Link>
                         </Dropdown.Item>
                       ))}
@@ -130,7 +119,7 @@ export function SiteHeader({ isAuthenticated }: { isAuthenticated: boolean }) {
                   </Dropdown.Portal>
                 </Dropdown.Root>
               ) : (
-                <Link key={entry.label} className="rf-nav-link" href={entry.href!}>
+                <Link key={entry.label} className="rf-nav-link" href={entry.href}>
                   {entry.label}
                 </Link>
               )
@@ -152,7 +141,7 @@ export function SiteHeader({ isAuthenticated }: { isAuthenticated: boolean }) {
           {actions}
           <ul>
             {nav
-              .flatMap((entry) => entry.items ?? [{ label: entry.label, href: entry.href! }])
+              .flatMap<{ label: string; href: string }>((entry) => entry.items ?? [entry])
               .concat(account)
               .map((item) => (
                 <li key={item.label}>

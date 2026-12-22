@@ -2,8 +2,8 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { CalendarView } from "@/components/portal/calendar-view"
 import { PageHeader } from "@/components/portal/page-header"
-import { canAccessPortalFeatures } from "@/lib/auth/dal"
-import { getCalendarItems } from "@/lib/data/phase23"
+import { canAccessPortalFeatures } from "@/lib/auth/permissions"
+import { getCalendarItems } from "@/lib/data/events"
 
 export const metadata: Metadata = {
   title: "Calendar",
@@ -28,10 +28,7 @@ export default async function CalendarPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
-      <PageHeader
-        title="Calendar"
-        description="Lessons and chapter events you can access."
-      />
+      <PageHeader title="Calendar" description="Your lessons and events, in Central time." />
 
       <CalendarView items={items} />
     </div>

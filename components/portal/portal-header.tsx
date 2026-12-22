@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from "react"
 import Link from "next/link"
-import { ChevronDown, ExternalLink, LogOut, Menu, Music } from "lucide-react"
+import { ChevronDown, ExternalLink, LogOut, Menu } from "lucide-react"
 import { logout } from "@/app/actions/auth"
+import { NoteMark } from "@/components/note-mark"
 import { NotificationBell } from "@/components/portal/notification-bell"
 import { PortalNav, type PortalNavFlags } from "@/components/portal/portal-nav"
 import { PortalSearch } from "@/components/portal/portal-search"
@@ -53,12 +54,12 @@ export function PortalHeader({
 
   const roleSummary = roleChips
     .slice(0, 2)
-    .map((chip) => chip.label.split(" ")[0])
-    .join(" · ")
+    .map((chip) => chip.label)
+    .join(", ")
   const chapter = roleChips.find((chip) => chip.chapter)?.chapter
 
   return (
-    <header className="flex h-[60px] shrink-0 items-center gap-3.5 border-b border-border px-4 md:px-5">
+    <header className="flex h-16 shrink-0 items-center gap-3.5 border-b border-border bg-card px-4 md:px-8">
       {/* Mobile nav drawer */}
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetTrigger asChild>
@@ -71,17 +72,15 @@ export function PortalHeader({
             <Menu className="h-5 w-5" aria-hidden />
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="dark portal-aurora w-72 border-border bg-[#181209] p-0">
+        <SheetContent side="left" className="on-navy w-72 border-border p-0">
           <SheetHeader className="border-b border-border px-4 py-3.5 text-left">
             <SheetTitle className="flex items-center gap-2.5 text-sm">
-              <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Music className="h-4 w-4" aria-hidden />
-              </span>
+              <NoteMark className="h-8 w-7 flex-none text-gold" />
               <span className="leading-tight">
-                <span className="block font-serif text-sm font-bold text-foreground">
+                <span className="block text-sm font-bold text-foreground">
                   Resonance
                 </span>
-                <span className="block text-[11px] font-normal text-muted-foreground">
+                <span className="block text-xs font-normal text-muted-foreground">
                   Member Portal
                 </span>
               </span>
@@ -110,18 +109,18 @@ export function PortalHeader({
             <button
               type="button"
               aria-label="Account menu"
-              className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 outline-none ring-ring transition-colors hover:bg-[rgba(255,242,226,0.06)] focus-visible:ring-2 active:scale-[.98]"
+              className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 outline-none ring-ring transition-colors hover:bg-accent focus-visible:ring-2 active:scale-[.98]"
             >
               <Avatar className="h-8 w-8 border-0">
-                <AvatarFallback className="bg-gradient-to-br from-[var(--acc-hi)] to-[var(--acc-lo)] text-xs font-bold text-[#2A1706]">
+                <AvatarFallback className="bg-gold text-xs font-bold text-navy-deep">
                   {initials(displayName)}
                 </AvatarFallback>
               </Avatar>
               <span className="hidden text-left sm:block">
-                <span className="block max-w-[140px] truncate text-[13px] font-semibold leading-tight">
+                <span className="block max-w-[220px] truncate text-[13px] font-semibold leading-snug">
                   {displayName}
                 </span>
-                <span className="block max-w-[140px] truncate text-[10.5px] leading-tight text-muted-foreground">
+                <span className="block max-w-[220px] truncate text-xs leading-snug text-muted-foreground">
                   {roleSummary || "Member"}
                   {chapter ? ` · ${chapter}` : ""}
                 </span>

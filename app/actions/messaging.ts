@@ -1,242 +1,173 @@
 "use server"
 
-import { redirect } from "next/navigation"
-import { verifySession, getUserRoles } from "@/lib/auth/dal"
-import { emailMessageNotification } from "@/lib/email/portal-notifications"
-import { canDirectMessage } from "@/lib/messaging/directory"
+import { createHash } from "node:crypto"
+import { after } from "next/server"
+import { revalidatePath } from "next/cache"
+import { invalidForm, type ActionState } from "@/lib/actions/state"
+import { verifySession } from "@/lib/auth/session"
+import {
+  findOpenThread,
+  getInbox,
+  getNewMessageContacts,
+  type NewMessageContact,
+  type ThreadMessage,
+} from "@/lib/data/messages"
+import { chapterForPair, contactsFor, type ActiveRole } from "@/lib/messaging/contacts"
+import { notifyNewMessage } from "@/lib/messaging/notify"
+import { whyReadOnly } from "@/lib/messaging/posting"
+import { loadRoles, loadTutoring } from "@/lib/messaging/relations"
+import { routes } from "@/lib/routes"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getServerClientOrThrow } from "@/lib/supabase/server"
-import { revalidateMessagingPaths } from "@/lib/portal/revalidate-messaging"
-import { routes } from "@/lib/routes"
-import {
-  messageSchema,
-  startConversationSchema,
-  type MessageFormState,
-} from "@/lib/validations/phase45"
+import { messageSchema, startConversationSchema } from "@/lib/validations/messages"
+import type { Conversation } from "@/types/database"
 
-async function notifyMembers(conversationId: string, senderId: string, body: string) {
-  const admin = createAdminClient()
-  const { data: members } = await admin
-    .from("conversation_members")
-    .select("user_id")
-    .eq("conversation_id", conversationId)
-  const recipients = (members ?? []).map((m) => m.user_id).filter((id) => id !== senderId)
-  if (!recipients.length) return
-  await admin.from("notifications").insert(
-    recipients.map((userId) => ({
-      user_id: userId,
-      notification_type: "message" as const,
-      title: "New message",
-      body: body.slice(0, 120),
-      link_path: `/dashboard/messages/${conversationId}`,
-    }))
-  )
+type Result<Extra> = (NonNullable<ActionState> & Extra) | undefined
+type SendMessageState = Result<{ sent?: ThreadMessage }>
+type StartConversationState = Result<{ conversationId?: string }>
 
-  const { data: profiles } = await admin
-    .from("profiles")
-    .select("id, email, full_name")
-    .in("id", [...recipients, senderId])
-  const senderName =
-    profiles?.find((p) => p.id === senderId)?.full_name ?? "A Resonance member"
-  await emailMessageNotification({
-    recipients: (profiles ?? [])
-      .filter((p) => p.id !== senderId)
-      .map((p) => ({ email: p.email, name: p.full_name })),
-    senderName,
-    preview: body,
-    conversationId,
-  })
+const NOT_SENT = "Your message wasn't sent."
+
+/** Saves a message as the signed-in member and tells the others. */
+async function postMessage(conversationId: string, body: string): Promise<ThreadMessage | null> {
+  const user = await verifySession()
+  const supabase = await getServerClientOrThrow()
+  const { data, error } = await supabase
+    .from("messages")
+    .insert({ conversation_id: conversationId, sender_id: user.id, body })
+    .select("id, conversation_id, sender_id, body, created_at, deleted_at")
+    .single()
+  if (error) {
+    console.error("postMessage", error.message)
+    return null
+  }
+
+  after(() => notifyNewMessage({ conversationId, senderId: user.id, body }))
+  revalidatePath(routes.portal.messages, "layout")
+  return data
 }
 
 export async function sendMessage(
-  _prev: MessageFormState,
+  _prev: SendMessageState,
   formData: FormData
-): Promise<MessageFormState> {
-  const validated = messageSchema.safeParse({
-    conversationId: formData.get("conversationId"),
-    body: formData.get("body"),
-  })
-  if (!validated.success) {
-    return {
-      errors: validated.error.flatten().fieldErrors,
-      message: "Messages need to be between 1 and 4,000 characters.",
-    }
-  }
+): Promise<SendMessageState> {
+  const input = messageSchema.safeParse(Object.fromEntries(formData))
+  if (!input.success) return invalidForm(input.error)
+  const { conversationId, body } = input.data
 
   const user = await verifySession()
   const supabase = await getServerClientOrThrow()
-  const { data: membership } = await supabase
-    .from("conversation_members")
-    .select("conversation_id")
-    .eq("conversation_id", validated.data.conversationId)
-    .eq("user_id", user.id)
-    .maybeSingle()
-  if (!membership) {
-    return {
-      message: "You're not a member of this conversation, so you can't send messages here.",
-    }
-  }
-
-  const { error } = await supabase.from("messages").insert({
-    conversation_id: validated.data.conversationId,
-    sender_id: user.id,
-    body: validated.data.body,
-  })
-  if (error) {
-    console.error("sendMessage", error.message)
-    return { message: "Something went wrong sending your message. Please try again." }
-  }
-
-  await supabase
+  const { data: conversation } = await supabase
     .from("conversations")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", validated.data.conversationId)
+    .select("conversation_type, student_id, tutor_user_id, members:conversation_members(user_id)")
+    .eq("id", conversationId)
+    .maybeSingle<
+      Pick<Conversation, "conversation_type" | "student_id" | "tutor_user_id"> & {
+        members: { user_id: string }[]
+      }
+    >()
+  if (!conversation) return { message: "We couldn't find this conversation." }
 
-  await notifyMembers(validated.data.conversationId, user.id, validated.data.body)
-  revalidateMessagingPaths(validated.data.conversationId)
-  return { success: true, message: "Message sent." }
+  const refusal = await whyReadOnly(
+    user.id,
+    conversation,
+    conversation.members.map((m) => m.user_id)
+  )
+  if (refusal) return { message: refusal }
+
+  const sent = await postMessage(conversationId, body)
+  return sent ? { success: true, sent } : { message: NOT_SENT }
+}
+
+/** The people picker's list, loaded when someone starts a new message. */
+export async function listContacts(): Promise<NewMessageContact[]> {
+  return getNewMessageContacts()
+}
+
+/**
+ * The same two people always get the same id, so pressing Send twice, or both
+ * writing at once, can't open two conversations.
+ */
+function directConversationId(a: string, b: string) {
+  const hash = createHash("sha256").update([a, b].sort().join(":")).digest("hex")
+  return [
+    hash.slice(0, 8),
+    hash.slice(8, 12),
+    `8${hash.slice(13, 16)}`,
+    `8${hash.slice(17, 20)}`,
+    hash.slice(20, 32),
+  ].join("-")
+}
+
+async function openDirectConversation(
+  userId: string,
+  recipientId: string,
+  roles: ActiveRole[]
+): Promise<{ id: string } | { problem: string }> {
+  const admin = createAdminClient()
+  const id = directConversationId(userId, recipientId)
+  const { error } = await admin.from("conversations").insert({
+    id,
+    chapter_id: chapterForPair(userId, recipientId, roles),
+    conversation_type: "direct",
+    created_by: userId,
+  })
+  const alreadyOpen = error?.code === "23505"
+  if (error && !alreadyOpen) {
+    console.error("openDirectConversation", error.message)
+    // The database may still insist on a chapter.
+    return error.code === "23502"
+      ? { problem: "You two don't share a chapter yet, so messages between you aren't available. Please email them instead." }
+      : { problem: NOT_SENT }
+  }
+
+  const { error: memberError } = await admin.from("conversation_members").upsert(
+    [userId, recipientId].map((memberId) => ({ conversation_id: id, user_id: memberId })),
+    { onConflict: "conversation_id,user_id", ignoreDuplicates: true }
+  )
+  if (memberError) {
+    console.error("openDirectConversation members", memberError.message)
+    return { problem: NOT_SENT }
+  }
+  return { id }
 }
 
 export async function startConversation(
-  _prev: MessageFormState,
+  _prev: StartConversationState,
   formData: FormData
-): Promise<MessageFormState> {
-  const validated = startConversationSchema.safeParse({
-    recipientId: formData.get("recipientId"),
-    body: formData.get("body"),
-  })
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
-  }
-  const { recipientId, body } = validated.data
+): Promise<StartConversationState> {
+  const input = startConversationSchema.safeParse(Object.fromEntries(formData))
+  if (!input.success) return invalidForm(input.error)
+  const { recipientId, body } = input.data
 
   const user = await verifySession()
-  if (recipientId === user.id) {
-    return { message: "You can't start a conversation with yourself." }
-  }
-
-  const allowed = await canDirectMessage(recipientId)
-  if (!allowed) {
-    return { message: "You can't start a conversation with this member." }
-  }
-
-  // Reuse an existing direct thread between this exact pair.
-  const admin = createAdminClient()
-  const [{ data: myConvos }, { data: theirConvos }] = await Promise.all([
-    admin.from("conversation_members").select("conversation_id").eq("user_id", user.id),
-    admin.from("conversation_members").select("conversation_id").eq("user_id", recipientId),
+  const [roles, tutoring] = await Promise.all([
+    loadRoles([user.id, recipientId]),
+    loadTutoring(user.id),
   ])
-  const theirIds = new Set((theirConvos ?? []).map((m) => m.conversation_id))
-  const sharedIds = (myConvos ?? [])
-    .map((m) => m.conversation_id)
-    .filter((id) => theirIds.has(id))
+  const allowed = contactsFor(user.id, roles, tutoring).some(({ id }) => id === recipientId)
+  if (!allowed) return { message: "You can't start a conversation with this member." }
 
-  let conversationId: string | null = null
-  if (sharedIds.length) {
-    const { data: existing } = await admin
-      .from("conversations")
-      .select("id")
-      .in("id", sharedIds)
-      .eq("conversation_type", "direct")
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    conversationId = existing?.id ?? null
-  }
+  const existing = findOpenThread(await getInbox(), recipientId, tutoring)
+  const conversation = existing ?? (await openDirectConversation(user.id, recipientId, roles))
+  if ("problem" in conversation) return { message: conversation.problem }
 
-  if (!conversationId) {
-    // Direct threads still belong to a chapter for audit scoping: the
-    // starter's chapter, falling back to the recipient's.
-    const myRoles = await getUserRoles()
-    let chapterId = myRoles.find((r) => r.chapter_id)?.chapter_id ?? null
-    if (!chapterId) {
-      const { data: theirRole } = await admin
-        .from("user_roles")
-        .select("chapter_id")
-        .eq("user_id", recipientId)
-        .eq("status", "active")
-        .not("chapter_id", "is", null)
-        .limit(1)
-        .maybeSingle()
-      chapterId = theirRole?.chapter_id ?? null
-    }
-    if (!chapterId) {
-      return { message: "Couldn't determine a chapter for this conversation." }
-    }
-
-    const { data: created, error: createError } = await admin
-      .from("conversations")
-      .insert({
-        chapter_id: chapterId,
-        conversation_type: "direct",
-        created_by: user.id,
-      })
-      .select("id")
-      .single()
-    if (createError || !created) {
-      console.error("startConversation create", createError?.message)
-      return { message: "Something went wrong starting the conversation. Please try again." }
-    }
-    const { error: memberError } = await admin.from("conversation_members").insert([
-      { conversation_id: created.id, user_id: user.id },
-      { conversation_id: created.id, user_id: recipientId },
-    ])
-    if (memberError) {
-      console.error("startConversation members", memberError.message)
-      await admin.from("conversations").delete().eq("id", created.id)
-      return { message: "Something went wrong starting the conversation. Please try again." }
-    }
-    conversationId = created.id
-  }
-
-  const threadId = conversationId
-  if (!threadId) {
-    return { message: "Something went wrong starting the conversation. Please try again." }
-  }
-
-  // First message goes through the user-scoped client so RLS still applies.
-  const supabase = await getServerClientOrThrow()
-  const { error: messageError } = await supabase.from("messages").insert({
-    conversation_id: threadId,
-    sender_id: user.id,
-    body,
-  })
-  if (messageError) {
-    console.error("startConversation message", messageError.message)
-    return { message: "The conversation was created but the message failed. Open it and try again." }
-  }
-
-  await supabase
-    .from("conversations")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", threadId)
-
-  await notifyMembers(threadId, user.id, body)
-  revalidateMessagingPaths(threadId)
-  redirect(routes.portal.messageThread(threadId))
+  const sent = await postMessage(conversation.id, body)
+  return sent ? { success: true, conversationId: conversation.id } : { message: NOT_SENT }
 }
 
-export async function softDeleteMessage(
-  _prev: MessageFormState,
-  formData: FormData
-): Promise<MessageFormState> {
-  const messageId = String(formData.get("messageId") ?? "")
-  const conversationId = String(formData.get("conversationId") ?? "")
-  if (!messageId) {
-    return { message: "We couldn't tell which message to remove. Refresh and try again." }
-  }
-
+export async function deleteMessage(messageId: string): Promise<ActionState> {
   const user = await verifySession()
   const supabase = await getServerClientOrThrow()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("messages")
     .update({ deleted_at: new Date().toISOString() })
     .eq("id", messageId)
     .eq("sender_id", user.id)
-  if (error) {
-    console.error("softDeleteMessage", error.message)
-    return { message: "Something went wrong removing the message. Please try again." }
-  }
-  revalidateMessagingPaths(conversationId)
-  return { success: true, message: "Message removed." }
+    .select("id")
+  if (error) console.error("deleteMessage", error.message)
+  if (!data?.length) return { message: "The message couldn't be deleted. Please try again." }
+
+  revalidatePath(routes.portal.messages, "layout")
+  return { success: true }
 }

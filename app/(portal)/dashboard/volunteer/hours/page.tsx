@@ -4,10 +4,8 @@ import { redirect } from "next/navigation"
 import { Award, CheckCircle2, Clock, XCircle } from "lucide-react"
 import { PageHeader } from "@/components/portal/page-header"
 import { StatCard } from "@/components/portal/dashboard/stat-card"
-import {
-  VolunteerHourForm,
-  VolunteerHoursList,
-} from "@/components/portal/volunteer-hours-panel"
+import { VolunteerHoursList } from "@/components/portal/volunteer-hours-panel"
+import { VolunteerHourForm } from "@/components/portal/volunteer-hour-forms"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -16,9 +14,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { canLogVolunteerHours, getVolunteerChapterOptions } from "@/lib/auth/dal"
-import { getVolunteerHoursForUser } from "@/lib/data/phase45"
-import { sumVolunteerHours } from "@/lib/volunteer/helpers"
+import { canLogVolunteerHours } from "@/lib/auth/permissions"
+import { getVolunteerChapterOptions } from "@/lib/data/chapters"
+import { getVolunteerHoursForUser } from "@/lib/data/volunteer-hours"
+import { dateKey } from "@/lib/format/date"
+import { sumVolunteerHours } from "@/lib/volunteer/totals"
 import { routes } from "@/lib/routes"
 
 export const dynamic = "force-dynamic"
@@ -37,9 +37,7 @@ export default async function VolunteerHoursPage() {
     getVolunteerHoursForUser(),
   ])
 
-  // Stat tiles are derived client/server-side from the rows this page already
-  // loads via getVolunteerHoursForUser — no extra queries needed.
-  const currentYear = String(new Date().getFullYear())
+  const currentYear = dateKey().slice(0, 4)
   const approvedThisYear = hours.filter(
     (h) => h.status === "approved" && h.activity_date.startsWith(currentYear)
   )
@@ -64,20 +62,20 @@ export default async function VolunteerHoursPage() {
       <section aria-label="Hours overview" className="grid gap-4 sm:grid-cols-3">
         <StatCard
           index={0}
-          label="Approved this year"
-          value={Math.round(sumVolunteerHours(approvedThisYear))}
+          label="Approved hours this year"
+          value={sumVolunteerHours(approvedThisYear)}
           icon={<CheckCircle2 aria-hidden />}
         />
         <StatCard
           index={1}
-          label="Pending"
-          value={pending.length}
+          label="Hours waiting for approval"
+          value={sumVolunteerHours(pending)}
           icon={<Clock aria-hidden />}
         />
         <StatCard
           index={2}
-          label="Rejected"
-          value={rejected.length}
+          label="Hours not approved"
+          value={sumVolunteerHours(rejected)}
           icon={<XCircle aria-hidden />}
         />
       </section>
@@ -85,7 +83,7 @@ export default async function VolunteerHoursPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Log hours</CardTitle>
-          <CardDescription>Submit pending hours for chapter approval</CardDescription>
+          <CardDescription>Your chapter president or the organization approves them</CardDescription>
         </CardHeader>
         <CardContent>
           <VolunteerHourForm chapters={chapters} />
@@ -95,7 +93,7 @@ export default async function VolunteerHoursPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Your hours</CardTitle>
-          <CardDescription>Pending entries can be edited or removed until approved</CardDescription>
+          <CardDescription>You can edit or remove an entry until it is reviewed</CardDescription>
         </CardHeader>
         <CardContent>
           <VolunteerHoursList hours={hours} />

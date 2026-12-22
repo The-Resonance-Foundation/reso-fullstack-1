@@ -1,21 +1,20 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { LegalPage, LegalSection } from "@/components/site/legal"
+import { LegalEmail, LegalPage, LegalSection } from "@/components/site/legal"
 import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "Terms of Service",
   description:
     "The terms that govern use of The Resonance Foundation website and member portal.",
+  alternates: { canonical: routes.terms },
 }
 
 const LAST_UPDATED = "August 23, 2026"
-const CONTACT_EMAIL = "administrator@theresonancefoundation.org"
 
 export default function TermsPage() {
   return (
     <LegalPage title="Terms of Service" updated={LAST_UPDATED}>
-
       <LegalSection title="Acceptance of these terms">
         <p>
           By creating an account on or using the website and member portal of The
@@ -75,9 +74,7 @@ export default function TermsPage() {
           Donations are processed by PayPal and support our nonprofit mission.
           Donations are not fees for services and are generally non-refundable; for
           questions about a donation, contact{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>
-            {CONTACT_EMAIL}
-          </a>
+          <LegalEmail />
           .
         </p>
       </LegalSection>
@@ -119,9 +116,7 @@ export default function TermsPage() {
       <LegalSection title="Contact">
         <p>
           The Resonance Foundation ·{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>
-            {CONTACT_EMAIL}
-          </a>
+          <LegalEmail />
         </p>
       </LegalSection>
     </LegalPage>

@@ -1,158 +1,88 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { canAssignRole, verifySession } from "@/lib/auth/dal"
-import { provisionStaffApplicant, roleForApplicant } from "@/lib/auth/provision-helpers"
-import { sendApplicantRejectionEmail } from "@/lib/email/applicant-rejection"
-import { sendApplicantAcceptanceEmail } from "@/lib/email/lifecycle"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
-import type { Applicant } from "@/types/database"
-import type { ApplicantType } from "@/types/enums"
+import type { ActionState } from "@/lib/actions/state"
+import { ALREADY_REVIEWED, moveApplicant, reviewApplicant } from "@/lib/auth/applicant-review"
+import { grantRole } from "@/lib/auth/role-changes"
+import { isChapterRole } from "@/lib/auth/role-rules"
+import {
+  sendApplicantAcceptanceEmail,
+  sendApplicantRejectionEmail,
+} from "@/lib/email/applicants"
 import { ROLE_LABELS } from "@/types/roles"
-
-export type ProvisionState =
-  | { message?: string; success?: boolean }
-  | undefined
-
-const STAFF_TYPES: ApplicantType[] = ["tutor", "officer", "volunteer"]
+import { routes } from "@/lib/routes"
 
 export async function acceptAndProvisionApplicant(
-  _prev: ProvisionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<ProvisionState> {
-  const applicantId = String(formData.get("applicantId") ?? "")
-  if (!applicantId) {
-    return { message: "Missing applicant." }
+): Promise<ActionState> {
+  const review = await reviewApplicant(formData)
+  if (review.refusal !== undefined) return { message: review.refusal }
+
+  const { applicant, role, reviewerId } = review
+  if (!applicant.converted_user_id) {
+    return { message: "This person no longer has a portal account, so they can't be accepted." }
+  }
+  const chapterId = isChapterRole(role) ? applicant.chapter_id : null
+  if (isChapterRole(role) && !chapterId) {
+    return { message: "This application has no chapter, so it can't be accepted." }
   }
 
-  const reviewer = await verifySession()
-  const supabase = await getServerClientOrThrow()
-
-  const { data: applicant, error: fetchError } = await supabase
-    .from("applicants")
-    .select("*")
-    .eq("id", applicantId)
-    .maybeSingle()
-
-  if (fetchError || !applicant) {
-    return { message: "Applicant not found or access denied." }
+  if (!(await moveApplicant(applicant, "applied", "active", reviewerId))) {
+    return { message: ALREADY_REVIEWED }
   }
 
-  const record = applicant as Applicant
-  // Deciding an application is granting the role, so it takes the same
-  // authority: board-only for presidents and corporate officers, and so on.
-  const allowed = await canAssignRole(roleForApplicant(record), record.chapter_id)
-  if (!allowed) {
-    return { message: "You are not authorized to review this applicant." }
+  const granted = await grantRole({
+    userId: applicant.converted_user_id,
+    role,
+    chapterId,
+    actorId: reviewerId,
+  })
+  if (granted === "failed") {
+    await moveApplicant(applicant, "active", "applied", null)
+    return { message: "We couldn't give them the role. Please try again." }
   }
 
-  if (!STAFF_TYPES.includes(record.type)) {
-    return { message: "Only staff applications can be reviewed here." }
-  }
-
-  if (!record.converted_user_id) {
-    return { message: "Applicant must have a portal account before acceptance." }
-  }
-
-  if (record.stage !== "applied") {
-    return { message: "Applicant is not in a reviewable stage." }
-  }
-
-  const result = await provisionStaffApplicant(record, reviewer.id)
-
-  if (!result.ok) {
-    return { message: result.message }
-  }
-
-  const { data: chapterRow } = record.chapter_id
-    ? await supabase.from("chapters").select("name").eq("id", record.chapter_id).maybeSingle()
-    : { data: null }
   await sendApplicantAcceptanceEmail({
-    to: record.email,
-    fullName: record.full_name,
-    applicantType: record.type,
-    positionLabel:
-      record.type === "officer" && record.requested_role
-        ? ROLE_LABELS[record.requested_role]
-        : null,
-    chapterName: chapterRow?.name,
+    to: applicant.email,
+    fullName: applicant.full_name,
+    applicantType: applicant.type,
+    positionLabel: ROLE_LABELS[role],
+    chapterName: applicant.chapters?.name,
   })
 
-  revalidatePath("/dashboard/applicants")
-  revalidatePath("/dashboard")
-  revalidatePath("/dashboard/tutors")
-  revalidatePath("/dashboard/volunteers")
-
-  return { success: true, message: result.message }
+  revalidatePath(routes.portal.dashboard, "layout")
+  return {
+    success: true,
+    message: `${applicant.full_name} now has the ${ROLE_LABELS[role]} role.`,
+  }
 }
 
 export async function rejectApplicant(
-  _prev: ProvisionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<ProvisionState> {
-  const applicantId = String(formData.get("applicantId") ?? "")
-  if (!applicantId) {
-    return { message: "Missing applicant." }
+): Promise<ActionState> {
+  const review = await reviewApplicant(formData)
+  if (review.refusal !== undefined) return { message: review.refusal }
+
+  const { applicant, reviewerId } = review
+  if (!(await moveApplicant(applicant, "applied", "rejected", reviewerId))) {
+    return { message: ALREADY_REVIEWED }
   }
 
-  const reviewer = await verifySession()
-  const supabase = await getServerClientOrThrow()
-
-  const { data: applicant, error: fetchError } = await supabase
-    .from("applicants")
-    .select("*, chapters(name)")
-    .eq("id", applicantId)
-    .maybeSingle()
-
-  if (fetchError || !applicant) {
-    return { message: "Applicant not found or access denied." }
-  }
-
-  const record = applicant as Applicant & { chapters?: { name: string } | null }
-  const allowed = await canAssignRole(roleForApplicant(record), record.chapter_id)
-  if (!allowed) {
-    return { message: "You are not authorized to review this applicant." }
-  }
-
-  if (!STAFF_TYPES.includes(record.type)) {
-    return { message: "Only staff applications can be reviewed here." }
-  }
-
-  if (record.stage !== "applied") {
-    return { message: "Applicant is not in a rejectable stage." }
-  }
-
-  const { error: updateError } = await supabase
-    .from("applicants")
-    .update({
-      stage: "rejected",
-      reviewed_by: reviewer.id,
-    })
-    .eq("id", record.id)
-
-  if (updateError) {
-    return { message: updateError.message }
-  }
-
-  const emailResult = await sendApplicantRejectionEmail({
-    to: record.email,
-    fullName: record.full_name,
-    applicantType: record.type,
-    chapterName: record.chapters?.name,
+  const email = await sendApplicantRejectionEmail({
+    to: applicant.email,
+    fullName: applicant.full_name,
+    applicantType: applicant.type,
+    chapterName: applicant.chapters?.name,
   })
+  if (!email.sent) console.error("rejectApplicant email", email.reason)
 
-  revalidatePath("/dashboard/applicants")
-  revalidatePath("/dashboard")
-
-  if (!emailResult.sent) {
-    return {
-      success: true,
-      message: `Applicant rejected. Email was not sent (${emailResult.reason}).`,
-    }
-  }
-
+  revalidatePath(routes.portal.dashboard, "layout")
   return {
     success: true,
-    message: `Rejection email sent to ${record.email}.`,
+    message: email.sent
+      ? `Application rejected. We emailed ${applicant.full_name} to let them know.`
+      : `Application rejected, but the email didn't send. Please tell ${applicant.full_name} yourself.`,
   }
 }

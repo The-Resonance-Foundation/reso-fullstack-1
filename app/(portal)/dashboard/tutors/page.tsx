@@ -2,7 +2,8 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { ChapterMembersTable } from "@/components/portal/chapter-member-actions"
 import { PageHeader } from "@/components/portal/page-header"
-import { canReviewApplicants, getTutorsForReviewer } from "@/lib/auth/dal"
+import { canReviewApplicants } from "@/lib/auth/permissions"
+import { getTutorsForReviewer } from "@/lib/data/members"
 
 export const metadata: Metadata = {
   title: "Tutors",
@@ -19,7 +20,7 @@ export default async function TutorsPage() {
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageHeader
         title="Tutors"
-        description="Manage chapter tutors. Removing a tutor deletes their role, linked application, and portal account when they have no other roles."
+        description="Tutors you look after. Removing someone takes away their tutor role; they can still sign in."
       />
       <ChapterMembersTable members={tutors} memberType="tutor" />
     </div>

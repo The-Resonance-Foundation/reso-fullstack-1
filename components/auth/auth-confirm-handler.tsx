@@ -2,97 +2,73 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
-import { createBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client"
+import { useRouter } from "next/navigation"
+import { FormError } from "@/components/auth/form-error"
+import { Button } from "@/components/ui/button"
+import { LINK_EXPIRED } from "@/lib/auth/error-messages"
+import { routes } from "@/lib/routes"
+import { getSupabaseOrThrow } from "@/lib/supabase/client"
 
-type AuthConfirmHandlerProps = {
-  defaultNext?: string
+type Tokens = { access_token: string; refresh_token: string }
+type LinkState = "checking" | "expired" | "signed-in" | Tokens
+
+/**
+ * A crafted link could carry somebody else's tokens, so these links never
+ * replace a session and never act without a press of the button.
+ */
+async function readLink(): Promise<LinkState> {
+  const params = new URLSearchParams(window.location.hash.slice(1))
+  const access_token = params.get("access_token")
+  const refresh_token = params.get("refresh_token")
+  if (!access_token || !refresh_token) return "expired"
+
+  const { data } = await getSupabaseOrThrow().auth.getSession()
+  return data.session ? "signed-in" : { access_token, refresh_token }
 }
 
-export function AuthConfirmHandler({
-  defaultNext = "/set-password",
-}: AuthConfirmHandlerProps) {
+/** Invites sent before emailed links changed keep their tokens in the URL hash. */
+export function AuthConfirmHandler({ next }: { next: string }) {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const [error, setError] = useState<string | null>(null)
+  const [link, setLink] = useState<LinkState>("checking")
+  const [pending, setPending] = useState(false)
 
   useEffect(() => {
-    let cancelled = false
+    void readLink().then(setLink)
+  }, [])
 
-    async function completeAuth() {
-      if (!isSupabaseConfigured()) {
-        setError("Supabase is not configured.")
-        return
-      }
-
-      const supabase = createBrowserClient()!
-      const next = searchParams.get("next") ?? defaultNext
-
-      const hash = window.location.hash
-      if (hash.length > 1) {
-        const params = new URLSearchParams(hash.slice(1))
-        const accessToken = params.get("access_token")
-        const refreshToken = params.get("refresh_token")
-
-        if (accessToken && refreshToken) {
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          })
-
-          if (cancelled) return
-
-          if (sessionError) {
-            setError(sessionError.message)
-            return
-          }
-
-          window.history.replaceState(
-            null,
-            "",
-            window.location.pathname + window.location.search
-          )
-          router.replace(next)
-          return
-        }
-      }
-
-      const code = searchParams.get("code")
-      if (code) {
-        const { error: exchangeError } =
-          await supabase.auth.exchangeCodeForSession(code)
-
-        if (cancelled) return
-
-        if (exchangeError) {
-          setError(exchangeError.message)
-          return
-        }
-
-        router.replace(next)
-        return
-      }
-
-      setError("Invalid or expired link. Try logging in or resend your confirmation email.")
+  async function signIn(tokens: Tokens) {
+    setPending(true)
+    const { error } = await getSupabaseOrThrow().auth.setSession(tokens)
+    if (error) {
+      setPending(false)
+      setLink("expired")
+      return
     }
+    router.replace(next)
+  }
 
-    void completeAuth()
-
-    return () => {
-      cancelled = true
-    }
-  }, [router, searchParams, defaultNext])
-
-  if (error) {
+  if (link === "checking") {
+    return <p className="text-sm text-muted-foreground">Checking your link...</p>
+  }
+  if (link === "expired") {
+    return <FormError state={{ message: LINK_EXPIRED, linkExpired: true }} />
+  }
+  if (link === "signed-in") {
     return (
-      <div className="max-w-md space-y-3 text-center">
-        <p className="text-destructive">{error}</p>
-        <Link href="/login" className="text-sm text-primary hover:underline">
-          Go to login
-        </Link>
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          You are already signed in. To use this link for another account, log out first,
+          then open it again.
+        </p>
+        <Button asChild className="w-full">
+          <Link href={routes.portal.dashboard}>Go to the portal</Link>
+        </Button>
       </div>
     )
   }
-
-  return <p className="text-muted-foreground">Completing sign in…</p>
+  return (
+    <Button className="w-full" disabled={pending} onClick={() => signIn(link)}>
+      {pending ? "One moment..." : "Continue"}
+    </Button>
+  )
 }

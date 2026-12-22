@@ -2,8 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Field } from "@/components/site/field"
 import { SiteForm } from "@/components/site/site-form"
-import { Mark, PageHero, Ticks } from "@/components/site/ui"
-import home from "@/content/home.json"
+import { ChapterSteps } from "@/components/site/sections"
+import { ArchPattern, Items, Mark, PageHero, Ticks } from "@/components/site/ui"
 import { getActiveChapters } from "@/lib/data/chapters"
 import { routes } from "@/lib/routes"
 
@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: "Chapters",
   description:
     "Student-run Resonance chapters teach their feeder schools and bring music to their community. Find one or start one at your school.",
+  alternates: { canonical: routes.chapters },
 }
 
 const support = [
@@ -68,17 +69,13 @@ export default async function ChaptersPage() {
         <div className="rf-wrap rf-stack">
           <h2 className="rf-h2">You bring the musicians. We bring the rest.</h2>
           <div className="rf-grid-3">
-            {support.map((item) => (
-              <div key={item.title} className="rf-item rf-ruled">
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-              </div>
-            ))}
+            <Items items={support} className="rf-item rf-ruled" />
           </div>
         </div>
       </section>
 
       <section id="how" className="rf-chapters">
+        <ArchPattern drift={-0.5} />
         <div className="rf-wrap rf-split">
           <div className="rf-copy">
             <h2 className="rf-h2">Four steps from idea to first concert.</h2>
@@ -92,17 +89,7 @@ export default async function ChaptersPage() {
               ]}
             />
           </div>
-          <ol className="rf-steps">
-            {home.chapterSteps.map((step, i) => (
-              <li key={step.title}>
-                <b>{i + 1}</b>
-                <div>
-                  <h3>{step.title}</h3>
-                  <p>{step.body}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+          <ChapterSteps />
         </div>
       </section>
 
@@ -137,6 +124,7 @@ export default async function ChaptersPage() {
       </section>
 
       <section id="start" className="rf-lead">
+        <ArchPattern white drift={-0.6} />
         <div className="rf-wrap rf-split">
           <div className="rf-copy">
             <h2 className="rf-h2">Start a chapter at your school.</h2>

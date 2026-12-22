@@ -1,21 +1,16 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import {
-  CreateAssignmentDialog,
   ParentAssignmentsView,
   TutorAssignmentsTable,
 } from "@/components/portal/assignments-panel"
+import { CreateAssignmentDialog } from "@/components/portal/create-assignment-dialog"
 import { PageHeader } from "@/components/portal/page-header"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  getAssignedStudentsForTutor,
-  getAssignmentsForUser,
-} from "@/lib/data/phase23"
-import {
-  getStudentsForParent,
-  isParentAccount,
-  isTutorAccount,
-} from "@/lib/auth/dal"
+import { getAssignedStudentsForTutor } from "@/lib/data/tutoring"
+import { getAssignmentsForUser } from "@/lib/data/assignments"
+import { getStudentsForParent } from "@/lib/data/families"
+import { getDashboardContext } from "@/lib/auth/permissions"
 
 export const metadata: Metadata = {
   title: "Assignments",
@@ -23,38 +18,38 @@ export const metadata: Metadata = {
 }
 
 export default async function AssignmentsPage() {
-  const [isTutor, isParent] = await Promise.all([
-    isTutorAccount(),
-    isParentAccount(),
-  ])
-
+  const { user, isTutor, isParent } = await getDashboardContext()
   if (!isTutor && !isParent) redirect("/dashboard")
 
-  const [assignments, assignedStudents, familyStudents] = await Promise.all([
+  const [assignments, myStudents, familyStudents] = await Promise.all([
     getAssignmentsForUser(),
-    isTutor ? getAssignedStudentsForTutor() : Promise.resolve([]),
-    isParent ? getStudentsForParent() : Promise.resolve([]),
+    isTutor ? getAssignedStudentsForTutor() : [],
+    isParent ? getStudentsForParent() : [],
   ])
 
-  const description = isTutor
-    ? "Homework you've assigned — update status as students submit and complete work."
-    : "Homework from tutors. Mark work submitted when your student finishes it."
-
-  // Dual-role accounts see both views in tabs; the family tab only shows
-  // assignments belonging to their own students.
-  const familyStudentIds = new Set(familyStudents.map((student) => student.id))
-  const familyAssignments = assignments.filter((assignment) =>
-    familyStudentIds.has(assignment.student_id)
+  const familyIds = familyStudents.map((student) => student.id)
+  const teaching = (
+    <TutorAssignmentsTable
+      assignments={assignments.filter((assignment) => assignment.tutor_user_id === user.id)}
+      students={myStudents}
+    />
+  )
+  const family = (
+    <ParentAssignmentsView
+      assignments={assignments.filter((assignment) => familyIds.includes(assignment.student_id))}
+    />
   )
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="Assignments"
-        description={description}
-        actions={
-          isTutor ? <CreateAssignmentDialog students={assignedStudents} /> : undefined
+        description={
+          isTutor
+            ? "Homework you gave. Update each one as students hand it in and finish it."
+            : "Homework from tutors. Mark it submitted when your student finishes."
         }
+        actions={isTutor ? <CreateAssignmentDialog students={myStudents} /> : undefined}
       />
 
       {isTutor && isParent ? (
@@ -63,20 +58,13 @@ export default async function AssignmentsPage() {
             <TabsTrigger value="teaching">Teaching</TabsTrigger>
             <TabsTrigger value="family">My family</TabsTrigger>
           </TabsList>
-          <TabsContent value="teaching">
-            <TutorAssignmentsTable
-              assignments={assignments}
-              students={assignedStudents}
-            />
-          </TabsContent>
-          <TabsContent value="family">
-            <ParentAssignmentsView assignments={familyAssignments} />
-          </TabsContent>
+          <TabsContent value="teaching">{teaching}</TabsContent>
+          <TabsContent value="family">{family}</TabsContent>
         </Tabs>
       ) : isTutor ? (
-        <TutorAssignmentsTable assignments={assignments} students={assignedStudents} />
+        teaching
       ) : (
-        <ParentAssignmentsView assignments={assignments} />
+        family
       )}
     </div>
   )

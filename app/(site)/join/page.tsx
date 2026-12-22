@@ -1,11 +1,13 @@
 import type { Metadata } from "next"
 import { SignupForm } from "@/components/auth/signup-form"
 import { Mark, PageHero } from "@/components/site/ui"
+import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "Join as Staff",
   description:
     "Register as a tutor, chapter officer, or volunteer with The Resonance Foundation.",
+  alternates: { canonical: routes.join },
 }
 
 export default function JoinPage() {

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { ExternalLink } from "@/components/site/ui"
 import { pricing } from "@/content"
 import { siteConfig } from "@/lib/config/site"
 
@@ -46,14 +47,9 @@ export function DonatePicker() {
           onChange={(e) => setCustom(e.target.value.replace(/\D/g, ""))}
         />
       </label>
-      <a
-        className="rf-btn rf-btn-gold"
-        href={siteConfig.donation.paypal}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
+      <ExternalLink className="rf-btn rf-btn-gold" href={siteConfig.donation.paypal}>
         Give ${gift} with PayPal
-      </a>
+      </ExternalLink>
       <p className="rf-form-note">PayPal opens in a new tab. Enter ${gift} there to finish.</p>
     </div>
   )

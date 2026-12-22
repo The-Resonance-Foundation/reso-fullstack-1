@@ -1,144 +1,96 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { canReviewApplicants, verifySession } from "@/lib/auth/dal"
-import { sendStudentRejectionEmail } from "@/lib/email/student-rejection"
-import { sendStudentApprovalEmail } from "@/lib/email/lifecycle"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
+import type { ActionState } from "@/lib/actions/state"
+import { canReviewApplicants } from "@/lib/auth/permissions"
+import { verifySession } from "@/lib/auth/session"
+import { getProfilesById } from "@/lib/data/profiles"
+import { sendStudentApprovalEmail, sendStudentRejectionEmail } from "@/lib/email/students"
+import { createAdminClient } from "@/lib/supabase/admin"
 import type { Student } from "@/types/database"
+import { V1_REQUIRED_CONSENTS } from "@/types/enums"
+import { routes } from "@/lib/routes"
 
-export type StudentReviewState =
-  | { message?: string; success?: boolean }
-  | undefined
-
-export async function acceptStudent(
-  _prev: StudentReviewState,
-  formData: FormData
-): Promise<StudentReviewState> {
-  const studentId = String(formData.get("studentId") ?? "")
-  if (!studentId) return { message: "Missing student." }
-
-  const reviewer = await verifySession()
-  const supabase = await getServerClientOrThrow()
-
-  const { data: student, error: fetchError } = await supabase
-    .from("students")
-    .select("*")
-    .eq("id", studentId)
-    .maybeSingle()
-
-  if (fetchError || !student) {
-    return { message: "Student not found or access denied." }
-  }
-
-  const record = student as Student
-  const allowed = await canReviewApplicants(record.chapter_id)
-  if (!allowed) {
-    return { message: "You are not authorized to review this student." }
-  }
-
-  if (record.status !== "pending") {
-    return { message: "Only pending students can be accepted." }
-  }
-
-  const { error } = await supabase
-    .from("students")
-    .update({
-      status: "active",
-      reviewed_by: reviewer.id,
-      reviewed_at: new Date().toISOString(),
-    })
-    .eq("id", studentId)
-
-  if (error) return { message: error.message }
-
-  const admin = await import("@/lib/supabase/admin").then((m) => m.createAdminClient())
-  const [{ data: authUser }, { data: chapterRow }] = await Promise.all([
-    admin.auth.admin.getUserById(record.parent_user_id),
-    admin.from("chapters").select("name").eq("id", record.chapter_id).maybeSingle(),
-  ])
-  await sendStudentApprovalEmail({
-    to: authUser.user?.email ?? "",
-    studentName: `${record.first_name} ${record.last_name}`,
-    chapterName: chapterRow?.name,
-  })
-
-  revalidatePath("/dashboard/admin/families")
-  revalidatePath("/dashboard/students")
-  revalidatePath("/dashboard")
-
-  return {
-    success: true,
-    message: `${record.first_name} ${record.last_name} has been accepted.`,
-  }
+export async function acceptStudent(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return decideStudent(formData, "active")
 }
 
-export async function rejectStudent(
-  _prev: StudentReviewState,
-  formData: FormData
-): Promise<StudentReviewState> {
-  const studentId = String(formData.get("studentId") ?? "")
-  if (!studentId) return { message: "Missing student." }
+export async function rejectStudent(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  return decideStudent(formData, "rejected")
+}
 
+async function decideStudent(
+  formData: FormData,
+  decision: "active" | "rejected"
+): Promise<ActionState> {
   const reviewer = await verifySession()
-  const supabase = await getServerClientOrThrow()
+  const admin = createAdminClient()
 
-  const { data: student, error: fetchError } = await supabase
+  const { data } = await admin
     .from("students")
     .select("*, chapters(name)")
-    .eq("id", studentId)
+    .eq("id", String(formData.get("studentId") ?? ""))
     .maybeSingle()
+  const student = data as Student | null
 
-  if (fetchError || !student) {
-    return { message: "Student not found or access denied." }
+  if (!student || !(await canReviewApplicants(student.chapter_id))) {
+    return { message: "We couldn't find that student, or they aren't in a chapter you review." }
   }
-
-  const record = student as Student & { chapters?: { name: string } | null }
-  const allowed = await canReviewApplicants(record.chapter_id)
-  if (!allowed) {
-    return { message: "You are not authorized to review this student." }
+  if (student.parent_user_id === reviewer.id) {
+    return { message: "This is your own student. Someone else needs to review them." }
   }
-
-  if (record.status !== "pending") {
-    return { message: "Only pending students can be rejected." }
-  }
-
-  const { error } = await supabase
-    .from("students")
-    .update({
-      status: "rejected",
-      reviewed_by: reviewer.id,
-      reviewed_at: new Date().toISOString(),
-    })
-    .eq("id", studentId)
-
-  if (error) return { message: error.message }
-
-  const admin = await import("@/lib/supabase/admin").then((m) => m.createAdminClient())
-  const { data: authUser } = await admin.auth.admin.getUserById(record.parent_user_id)
-  const parentEmail = authUser.user?.email
-
-  if (parentEmail) {
-    const emailResult = await sendStudentRejectionEmail({
-      to: parentEmail,
-      studentName: `${record.first_name} ${record.last_name}`,
-      chapterName: record.chapters?.name,
-    })
-
-    if (!emailResult.sent) {
-      return {
-        success: true,
-        message: `${record.first_name} ${record.last_name} rejected. Email was not sent (${emailResult.reason}).`,
-      }
+  if (decision === "active" && !(await parentGaveConsent(student))) {
+    return {
+      message:
+        "The parent hasn't agreed to all the required consents, so this student can't be accepted.",
     }
   }
 
-  revalidatePath("/dashboard/admin/families")
-  revalidatePath("/dashboard/students")
-  revalidatePath("/dashboard")
+  // Matching on "pending" means only one of two reviewers can decide.
+  const { data: decided, error } = await admin
+    .from("students")
+    .update({
+      status: decision,
+      reviewed_by: reviewer.id,
+      reviewed_at: new Date().toISOString(),
+    })
+    .match({ id: student.id, status: "pending" })
+    .select("id")
+  if (error) {
+    console.error("decideStudent", error.message)
+    return { message: "We couldn't save your decision. Please try again." }
+  }
+  if (!decided.length) return { message: "Someone has already reviewed this student." }
 
+  revalidatePath(routes.portal.dashboard, "layout")
+  const outcome = decision === "active" ? "accepted" : "rejected"
+  const name = `${student.first_name} ${student.last_name}`.trim()
   return {
     success: true,
-    message: `${record.first_name} ${record.last_name} has been rejected.`,
+    message: (await emailParent(student, name, decision))
+      ? `${name} was ${outcome}. We emailed their parent.`
+      : `${name} was ${outcome}, but the email to their parent didn't send. Please tell them yourself.`,
   }
+}
+
+async function parentGaveConsent(student: Student) {
+  const { data } = await createAdminClient()
+    .from("guardian_consents")
+    .select("consent_type")
+    .match({ student_id: student.id, signed_by_user_id: student.parent_user_id })
+  const given = (data ?? []).map((consent) => consent.consent_type)
+  return V1_REQUIRED_CONSENTS.every((consent) => given.includes(consent))
+}
+
+async function emailParent(student: Student, studentName: string, decision: "active" | "rejected") {
+  const parent = (await getProfilesById([student.parent_user_id])).get(student.parent_user_id)
+  if (!parent?.email) return false
+
+  const send = decision === "active" ? sendStudentApprovalEmail : sendStudentRejectionEmail
+  const result = await send({
+    to: parent.email,
+    studentName,
+    chapterName: student.chapters?.name,
+  })
+  return result?.sent ?? false
 }

@@ -3,7 +3,8 @@ import { redirect } from "next/navigation"
 import { FamilyReviewPanel } from "@/components/portal/family-review-panel"
 import { ExportCsvButton } from "@/components/portal/export-csv-button"
 import { PageHeader } from "@/components/portal/page-header"
-import { canReviewApplicants, getFamiliesForReviewer } from "@/lib/auth/dal"
+import { canReviewApplicants } from "@/lib/auth/permissions"
+import { getFamiliesForReviewer } from "@/lib/data/families"
 
 export const metadata: Metadata = {
   title: "Families",
@@ -19,8 +20,8 @@ export default async function AdminFamiliesPage() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageHeader
-        title="Families & enrollments"
-        description="Registered parents in your chapter and the students linked to each household. Parents appear here after signup; students appear once the parent adds them in the portal."
+        title="Families and enrollments"
+        description="Parents in your chapter and their students. Parents show up after they sign up, and students show up once a parent adds them."
         actions={<ExportCsvButton dataset="families" />}
       />
       <FamilyReviewPanel families={families} />

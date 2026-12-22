@@ -1,17 +1,18 @@
 "use client"
 
-import { useActionState } from "react"
 import { setPassword } from "@/app/actions/auth"
-import { Button } from "@/components/ui/button"
+import { FormError } from "@/components/auth/form-error"
 import { FormFieldError } from "@/components/forms/form-field-error"
+import { useFormAction } from "@/components/forms/use-form-action"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-export function SetPasswordForm({ errorMessage }: { errorMessage?: string }) {
-  const [state, action, pending] = useActionState(setPassword, undefined)
+export function SetPasswordForm() {
+  const { state, pending, onSubmit } = useFormAction(setPassword, { quiet: true })
 
   return (
-    <form action={action} className="space-y-4">
+    <form method="post" onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="password">New password</Label>
         <Input
@@ -19,8 +20,12 @@ export function SetPasswordForm({ errorMessage }: { errorMessage?: string }) {
           name="password"
           type="password"
           autoComplete="new-password"
+          aria-describedby="password-hint"
           required
         />
+        <p id="password-hint" className="text-xs text-muted-foreground">
+          At least 8 characters.
+        </p>
         <FormFieldError errors={state?.errors?.password} />
       </div>
 
@@ -36,15 +41,10 @@ export function SetPasswordForm({ errorMessage }: { errorMessage?: string }) {
         <FormFieldError errors={state?.errors?.confirmPassword} />
       </div>
 
-      {errorMessage ? (
-        <p className="text-sm text-destructive">{errorMessage}</p>
-      ) : null}
-      {state?.message ? (
-        <p className="text-sm text-destructive">{state.message}</p>
-      ) : null}
+      <FormError state={state} />
 
       <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? "Saving..." : "Set password & continue"}
+        {pending ? "Saving..." : "Save password and continue"}
       </Button>
     </form>
   )

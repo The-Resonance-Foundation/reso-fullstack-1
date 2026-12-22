@@ -12,7 +12,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import pg from "pg"
+import { createDbClient } from "../db.mjs"
 
 const KEEP_EMAIL = "pathakansh10@gmail.com"
 
@@ -28,7 +28,7 @@ for (const line of readFileSync(`${ROOT}/.env.local`, "utf8").split(/\r?\n/)) {
   if (m) env[m[1]] = m[2].trim()
 }
 const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
-const db = new pg.Client({ connectionString: env.SUPABASE_DB_URL })
+const db = createDbClient()
 await db.connect()
 
 // Children before parents so plain DELETEs never hit FK restrictions.

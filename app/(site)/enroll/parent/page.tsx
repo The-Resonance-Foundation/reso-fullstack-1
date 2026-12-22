@@ -2,10 +2,12 @@ import type { Metadata } from "next"
 import { SignupForm } from "@/components/auth/signup-form"
 import { PageHero } from "@/components/site/ui"
 import { getActiveChapters } from "@/lib/data/chapters"
+import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "Parent Enrollment",
   description: "Create a parent account with The Resonance Foundation.",
+  alternates: { canonical: routes.enrollParent },
 }
 
 export default async function EnrollParentPage() {

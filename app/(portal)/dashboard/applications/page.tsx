@@ -11,25 +11,24 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { getActiveChapters } from "@/lib/data/chapters"
-import {
-  getActiveRoleNames,
-  getStaffApplicationsForUser,
-  verifySession,
-} from "@/lib/auth/dal"
+import { getActiveRoleNames, verifySession } from "@/lib/auth/session"
+import { getStaffApplicationsForUser } from "@/lib/data/applicants"
+import { formatDate } from "@/lib/format/date"
 import { routes } from "@/lib/routes"
 import { ROLE_LABELS } from "@/types/roles"
 import type { Applicant } from "@/types/database"
+import type { ApplicantStage } from "@/types/enums"
 
 export const metadata: Metadata = {
   title: "Applications",
   description: "Apply for a position with The Resonance Foundation.",
 }
 
-const APPLIED_DATE = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-})
+const STAGE_LABELS: Partial<Record<ApplicantStage, string>> = {
+  interested: "Waiting for review",
+  applied: "Waiting for review",
+  rejected: "Not accepted",
+}
 
 function positionLabel(app: Applicant) {
   if (app.type === "officer" && app.requested_role) {
@@ -75,11 +74,10 @@ export default async function ApplicationsPage() {
               >
                 <span className="text-sm font-medium">{positionLabel(app)}</span>
                 <span className="text-xs text-muted-foreground">
-                  {app.chapters?.name ?? "Corporate"} ·{" "}
-                  {APPLIED_DATE.format(new Date(app.created_at))}
+                  {app.chapters?.name ?? "Whole organization"}, applied {formatDate(app.created_at)}
                 </span>
                 <span className="ml-auto">
-                  <StatusBadge status={app.stage} />
+                  <StatusBadge status={app.stage} label={STAGE_LABELS[app.stage]} />
                 </span>
               </div>
             ))}
@@ -91,8 +89,7 @@ export default async function ApplicationsPage() {
         <CardHeader>
           <CardTitle className="text-base">Open positions</CardTitle>
           <CardDescription>
-            Expand a position to read about it and apply. Chapter roles belong
-            to one chapter; corporate roles serve the whole organization.
+            Open a position to apply for it.
           </CardDescription>
         </CardHeader>
         <CardContent>

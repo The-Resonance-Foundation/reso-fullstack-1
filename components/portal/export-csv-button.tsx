@@ -1,7 +1,7 @@
 import { Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
-/** Plain anchor to the CSV route handler — role checks happen server-side. */
+/** Plain anchor to the CSV route, which checks permissions itself. */
 export function ExportCsvButton({ dataset }: { dataset: string }) {
   return (
     <Button asChild variant="outline" size="sm">

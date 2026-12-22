@@ -1,27 +1,44 @@
 const PRODUCTION_URL = "https://theresonancefoundation.org"
 
 /** True when a configured URL points at a local dev server. */
-function isLocal(url: string | undefined): url is string {
+function isLocal(url: string | undefined): boolean {
   return Boolean(url && /localhost|127\.0\.0\.1/.test(url))
 }
 
-/** Base URL for auth redirects (invite links, callbacks). */
+/** Base URL for links in sign-in emails. */
 export function getAuthBaseUrl() {
   const configured = process.env.NEXT_PUBLIC_SITE_URL
 
   if (process.env.NODE_ENV === "development") {
-    if (isLocal(configured)) return configured
+    if (configured && isLocal(configured)) return configured
     return "http://localhost:3000"
   }
 
-  // In production a missing or localhost value must never leak into emails
-  // or redirects — fall back to the real domain.
-  if (!configured || isLocal(configured)) return PRODUCTION_URL
-  return configured
+  return publicSiteUrl()
 }
 
-export function authCallbackUrl(next = "/set-password") {
-  const base = getAuthBaseUrl()
-  // Invites return tokens in the URL hash; /auth/confirm handles that client-side.
-  return `${base}/auth/confirm?next=${encodeURIComponent(next)}`
+/**
+ * The address people see, for emails and search engines. A missing or
+ * localhost setting falls back to the real domain so it never leaks out.
+ */
+export function publicSiteUrl() {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL
+  return !configured || isLocal(configured) ? PRODUCTION_URL : configured.replace(/\/$/, "")
+}
+
+/**
+ * The link in sign-in emails. It opens a page with a button rather than acting
+ * at once, so mail scanners that open every link don't use it up.
+ */
+export function confirmLinkUrl({
+  tokenHash,
+  type,
+  next,
+}: {
+  tokenHash: string
+  type: string
+  next: string
+}) {
+  const query = new URLSearchParams({ token_hash: tokenHash, type, next })
+  return `${getAuthBaseUrl()}/auth/confirm?${query}`
 }

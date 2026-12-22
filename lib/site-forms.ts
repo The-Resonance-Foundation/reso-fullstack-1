@@ -1,4 +1,6 @@
 import { z } from "zod"
+import { html, type SafeHtml } from "@/lib/email/html"
+import { emailLayout } from "@/lib/email/layout"
 
 type FieldRule = { name: string; required?: boolean }
 
@@ -42,14 +44,7 @@ export type SiteFormKind = keyof typeof forms
 
 const MAX_LENGTH = 5000
 
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-
-type BuiltForm = { subject: string; html: string; replyTo: string } | { error: string }
+type BuiltForm = { subject: string; html: SafeHtml; replyTo: string } | { error: string }
 
 /** Turns a submitted public form into the email the team receives. */
 export function buildSiteForm(formData: FormData): BuiltForm {
@@ -76,11 +71,11 @@ export function buildSiteForm(formData: FormData): BuiltForm {
   return {
     subject: detail ? `${form.subject}: ${detail}` : form.subject,
     replyTo: values.Email,
-    html: rows
-      .map(
-        ([name, value]) =>
-          `<p><strong>${name}</strong><br/>${escapeHtml(value).replace(/\r?\n/g, "<br/>")}</p>`
-      )
-      .join("\n"),
+    html: emailLayout({ body: html`${rows.map(fieldRow)}` }),
   }
+}
+
+function fieldRow([name, value]: [string, string]) {
+  const lines = value.split(/\r?\n/).map((line, i) => html`${i > 0 && html`<br/>`}${line}`)
+  return html`<p><strong>${name}</strong><br/>${lines}</p>`
 }

@@ -1,50 +1,77 @@
 "use client"
 
-import { useActionState, useState } from "react"
-import { Megaphone } from "lucide-react"
-import { toast } from "sonner"
-import { celebrate } from "@/lib/celebrate"
-import { publishAnnouncement } from "@/app/actions/announcements"
+import { useId } from "react"
+import { Megaphone, Pencil, Trash2 } from "lucide-react"
+import {
+  deleteAnnouncement,
+  publishAnnouncement,
+  updateAnnouncement,
+} from "@/app/actions/announcements"
+import { ConfirmActionButton } from "@/components/forms/confirm-action-button"
+import { FormDialog } from "@/components/forms/form-dialog"
 import { FormFieldError } from "@/components/forms/form-field-error"
 import { NativeSelect } from "@/components/forms/native-select"
+import { SubmitButton } from "@/components/forms/submit-button"
+import { useDialogForm } from "@/components/forms/use-dialog-form"
+import { useFormAction } from "@/components/forms/use-form-action"
 import { Badge } from "@/components/ui/badge"
+import { TimeAgo } from "@/components/time-ago"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { timeAgo } from "@/lib/utils"
-import type { AnnouncementFormState } from "@/lib/validations/phase45"
+import { celebrate } from "@/lib/celebrate"
+import type { ActionState } from "@/lib/actions/state"
 import type { Announcement } from "@/types/database"
+
+function AnnouncementFields({
+  state,
+  announcement,
+}: {
+  state: ActionState
+  announcement?: Announcement
+}) {
+  const id = useId()
+  return (
+    <>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-title`}>Title</Label>
+        <Input id={`${id}-title`} name="title" defaultValue={announcement?.title} required />
+        <FormFieldError errors={state?.errors?.title} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-body`}>Message</Label>
+        <Textarea
+          id={`${id}-body`}
+          name="body"
+          rows={announcement ? 8 : 5}
+          defaultValue={announcement?.body}
+          required
+        />
+        <FormFieldError errors={state?.errors?.body} />
+      </div>
+    </>
+  )
+}
 
 export function AnnouncementComposer({
   chapters,
+  canPostToEveryone,
 }: {
   chapters: { id: string; name: string }[]
+  canPostToEveryone: boolean
 }) {
-  const [formKey, setFormKey] = useState(0)
-
-  const [state, formAction, pending] = useActionState<AnnouncementFormState, FormData>(
-    async (prevState, formData) => {
-      const result = await publishAnnouncement(prevState, formData)
-      if (result?.success) {
-        toast.success(result.message ?? "Announcement published.")
-        celebrate()
-        setFormKey((k) => k + 1)
-      } else if (result?.message) {
-        toast.error(result.message)
-      }
-      return result
-    },
-    undefined
-  )
+  const { state, pending, onSubmit } = useFormAction(publishAnnouncement, {
+    onSuccess: () => celebrate(),
+  })
 
   return (
-    <form key={formKey} action={formAction} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="chapterId">Audience</Label>
-        <NativeSelect id="chapterId" name="chapterId" defaultValue="">
-          <option value="">Organization-wide (board only)</option>
+        <Label htmlFor="chapterId">Who should see it</Label>
+        <NativeSelect id="chapterId" name="chapterId">
+          {canPostToEveryone ? <option value="">Everyone in the organization</option> : null}
           {chapters.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -52,26 +79,66 @@ export function AnnouncementComposer({
           ))}
         </NativeSelect>
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="title">Title</Label>
-        <Input id="title" name="title" required />
-        <FormFieldError errors={state?.errors?.title} />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="body">Body</Label>
-        <Textarea id="body" name="body" rows={5} required />
-        <FormFieldError errors={state?.errors?.body} />
-      </div>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Publishing..." : "Publish announcement"}
-      </Button>
+      <AnnouncementFields state={state} />
+      <SubmitButton pending={pending} pendingLabel="Publishing...">
+        Publish announcement
+      </SubmitButton>
     </form>
   )
 }
 
-/* ------------------------------------------------------------------ */
+function ManageButtons({ announcement }: { announcement: Announcement }) {
+  const { dialog, state, pending, onSubmit } = useDialogForm(updateAnnouncement)
+  return (
+    <div className="flex flex-wrap gap-2 pt-1">
+      <FormDialog
+        {...dialog}
+        trigger={
+          <Button size="sm" variant="outline" aria-label={`Edit ${announcement.title}`}>
+            <Pencil aria-hidden />
+            Edit
+          </Button>
+        }
+        title="Edit announcement"
+        description="The new wording shows right away. Nobody is notified again."
+      >
+        <form onSubmit={onSubmit} className="space-y-4">
+          <input type="hidden" name="id" value={announcement.id} />
+          <AnnouncementFields state={state} announcement={announcement} />
+          <SubmitButton pending={pending} pendingLabel="Saving...">
+            Save changes
+          </SubmitButton>
+        </form>
+      </FormDialog>
+      <ConfirmActionButton
+        trigger={
+          <Button
+            size="sm"
+            variant="destructiveOutline"
+            aria-label={`Delete ${announcement.title}`}
+          >
+            <Trash2 aria-hidden />
+            Delete
+          </Button>
+        }
+        title="Delete this announcement?"
+        description="It disappears from everyone's announcements. Emails already sent can't be taken back."
+        confirmLabel="Delete"
+        action={deleteAnnouncement}
+        fields={{ id: announcement.id }}
+      />
+    </div>
+  )
+}
 
-export function AnnouncementList({ announcements }: { announcements: Announcement[] }) {
+export function AnnouncementList({
+  announcements,
+  editableIds = [],
+}: {
+  announcements: Announcement[]
+  /** The ones this member may edit and delete here. */
+  editableIds?: string[]
+}) {
   if (!announcements.length) {
     return (
       <EmptyState
@@ -98,11 +165,12 @@ export function AnnouncementList({ announcements }: { announcements: Announcemen
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium">{a.title}</p>
                 <Badge variant="secondary" className="shrink-0">
-                  {a.chapters?.name ?? "Org-wide"}
+                  {a.chapters?.name ?? "Everyone"}
                 </Badge>
               </div>
               <p className="whitespace-pre-line text-sm text-muted-foreground">{a.body}</p>
-              <p className="text-xs text-muted-foreground">{timeAgo(a.published_at)}</p>
+              <p className="text-xs text-muted-foreground"><TimeAgo at={a.published_at} /></p>
+              {editableIds.includes(a.id) ? <ManageButtons announcement={a} /> : null}
             </div>
           </div>
         </li>

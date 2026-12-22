@@ -10,7 +10,7 @@ export function isSupabaseConfigured() {
   )
 }
 
-export function createBrowserClient() {
+function createBrowserClient() {
   if (!isSupabaseConfigured()) {
     return null
   }

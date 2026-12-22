@@ -1,6 +1,5 @@
 "use client"
 
-import { useActionState } from "react"
 import { Clock } from "lucide-react"
 import { submitStaffApplication } from "@/app/actions/staff-applications"
 import {
@@ -9,6 +8,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import { useFormAction } from "@/components/forms/use-form-action"
+import { StatusBadge } from "@/components/portal/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/forms/native-select"
@@ -16,13 +17,14 @@ import { FormFieldError } from "@/components/forms/form-field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { formatDate } from "@/lib/format/date"
 import type { Applicant, Chapter } from "@/types/database"
-import type { AppRole } from "@/types/enums"
+import type { ApplicantType, AppRole } from "@/types/enums"
 
 type Position = {
   key: string
   label: string
-  type: "tutor" | "officer"
+  type: ApplicantType
   requestedRole: AppRole | null
   scope: "chapter" | "corporate"
   blurb: string
@@ -40,13 +42,21 @@ const POSITIONS: Position[] = [
     blurb: "Teach free music lessons to students in your chapter.",
   },
   {
+    key: "volunteer",
+    label: "Volunteer",
+    type: "volunteer",
+    requestedRole: null,
+    scope: "chapter",
+    blurb: "Perform or help out at your chapter's events.",
+  },
+  {
     key: "chapter_officer",
     label: "Chapter Officer",
     type: "officer",
     requestedRole: "chapter_officer",
     scope: "chapter",
     blurb:
-      "Help run a chapter's day-to-day: applicants, families, events, and tutors.",
+      "Help run a chapter: applicants, families, events, and tutors.",
   },
   {
     key: "chapter_president",
@@ -63,7 +73,7 @@ const POSITIONS: Position[] = [
     requestedRole: "corporate_officer",
     scope: "corporate",
     blurb:
-      "Serve at the corporate level running organization-wide events. Appointed by the board of directors.",
+      "Run events for the whole organization. Appointed by the board of directors.",
   },
   {
     key: "program_administrator",
@@ -71,22 +81,31 @@ const POSITIONS: Position[] = [
     type: "officer",
     requestedRole: "program_administrator",
     scope: "corporate",
-    blurb: "Administer programs and support families across every chapter.",
+    blurb: "Run programs and support families in every chapter.",
   },
 ]
 
-function pendingApplicationFor(
-  applications: Applicant[],
-  position: Position
-): Applicant | null {
+/** One application of each type can be open, so one officer position at a time. */
+function openApplicationFor(applications: Applicant[], { type }: Position) {
+  return applications.find(
+    (app) => app.type === type && (app.stage === "interested" || app.stage === "applied")
+  )
+}
+
+function AlreadyApplied({
+  application,
+  samePosition,
+}: {
+  application: Applicant
+  samePosition: boolean
+}) {
   return (
-    applications.find(
-      (app) =>
-        app.stage === "applied" &&
-        app.type === position.type &&
-        (position.requestedRole === null ||
-          app.requested_role === position.requestedRole)
-    ) ?? null
+    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Clock className="h-4 w-4 shrink-0" aria-hidden />
+      {samePosition
+        ? `You applied on ${formatDate(application.created_at)}. You will get an email as soon as it is reviewed.`
+        : "You can apply for one officer position at a time. You can apply for this one after your other application is reviewed."}
+    </p>
   )
 }
 
@@ -97,16 +116,11 @@ function PositionForm({
   position: Position
   chapters: Chapter[]
 }) {
-  const [state, action, pending] = useActionState(submitStaffApplication, undefined)
-
-  if (state?.success) {
-    return <p className="text-sm text-primary">{state.message}</p>
-  }
-
+  const { state, pending, onSubmit } = useFormAction(submitStaffApplication)
   const needsChapter = position.scope === "chapter"
 
   return (
-    <form action={action} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4">
       <input type="hidden" name="type" value={position.type} />
       {position.requestedRole ? (
         <input type="hidden" name="requestedRole" value={position.requestedRole} />
@@ -134,7 +148,7 @@ function PositionForm({
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          This is a corporate-level position and is not tied to a chapter.
+          This position serves the whole organization, not one chapter.
         </p>
       )}
 
@@ -151,11 +165,8 @@ function PositionForm({
           Why are you a good fit? (optional)
         </Label>
         <Textarea id={`${position.key}-message`} name="message" rows={3} />
+        <FormFieldError errors={state?.errors?.message} />
       </div>
-
-      {state?.message ? (
-        <p className="text-sm text-destructive">{state.message}</p>
-      ) : null}
 
       <Button
         type="submit"
@@ -167,12 +178,6 @@ function PositionForm({
   )
 }
 
-const APPLIED_DATE = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-})
-
 export function ApplicationsAccordion({
   chapters,
   applications,
@@ -183,7 +188,8 @@ export function ApplicationsAccordion({
   return (
     <Accordion type="single" collapsible className="w-full">
       {POSITIONS.map((position) => {
-        const pending = pendingApplicationFor(applications, position)
+        const open = openApplicationFor(applications, position)
+        const samePosition = open?.requested_role === position.requestedRole
         return (
           <AccordionItem key={position.key} value={position.key}>
             <AccordionTrigger className="gap-3 hover:no-underline">
@@ -192,13 +198,11 @@ export function ApplicationsAccordion({
                   <span className="font-semibold text-foreground">
                     {position.label}
                   </span>
-                  <Badge variant="outline" className="text-[10.5px]">
-                    {position.scope === "chapter" ? "Chapter role" : "Corporate role"}
+                  <Badge variant="outline">
+                    {position.scope === "chapter" ? "One chapter" : "Whole organization"}
                   </Badge>
-                  {pending ? (
-                    <Badge className="border-transparent bg-warning/15 text-[10.5px] text-warning">
-                      Pending review
-                    </Badge>
+                  {open && samePosition ? (
+                    <StatusBadge status="pending" label="Waiting for review" />
                   ) : null}
                 </span>
                 <span className="text-xs font-normal text-muted-foreground">
@@ -207,13 +211,8 @@ export function ApplicationsAccordion({
               </span>
             </AccordionTrigger>
             <AccordionContent>
-              {pending ? (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Clock className="h-4 w-4 shrink-0" aria-hidden />
-                  Application submitted on{" "}
-                  {APPLIED_DATE.format(new Date(pending.created_at))}. You will
-                  get an email as soon as it is reviewed.
-                </p>
+              {open ? (
+                <AlreadyApplied application={open} samePosition={samePosition} />
               ) : (
                 <PositionForm position={position} chapters={chapters} />
               )}

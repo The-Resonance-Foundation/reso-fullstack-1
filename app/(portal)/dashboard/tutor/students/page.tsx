@@ -1,15 +1,14 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
+import { partitionLessons } from "@/components/portal/lessons/partition-lessons"
 import {
   AssignedStudentsList,
   type AssignedStudentCard,
 } from "@/components/portal/tutor-students-panel"
 import { PageHeader } from "@/components/portal/page-header"
-import { isTutorAccount } from "@/lib/auth/dal"
-import {
-  getAssignedStudentsForTutor,
-  getLessonsForUser,
-} from "@/lib/data/phase23"
+import { isTutorAccount } from "@/lib/auth/permissions"
+import { getAssignedStudentsForTutor } from "@/lib/data/tutoring"
+import { getLessonsForUser } from "@/lib/data/lessons"
 
 export const metadata: Metadata = {
   title: "My students",
@@ -20,19 +19,10 @@ function buildStudentCards(
   students: Awaited<ReturnType<typeof getAssignedStudentsForTutor>>,
   lessons: Awaited<ReturnType<typeof getLessonsForUser>>
 ): AssignedStudentCard[] {
-  const now = Date.now()
   return students.map((student) => {
-    const upcoming = lessons.filter(
-      (lesson) =>
-        lesson.student_id === student.id &&
-        lesson.status === "scheduled" &&
-        new Date(lesson.scheduled_end).getTime() >= now
+    const { upcoming } = partitionLessons(
+      lessons.filter((lesson) => lesson.student_id === student.id)
     )
-    upcoming.sort(
-      (a, b) =>
-        new Date(a.scheduled_start).getTime() - new Date(b.scheduled_start).getTime()
-    )
-
     return {
       student,
       upcomingCount: upcoming.length,
@@ -56,7 +46,7 @@ export default async function TutorStudentsPage() {
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="My students"
-        description="Open a student's hub to schedule lessons, assign homework, share resources, and review their progress."
+        description="Open a student to schedule lessons, give homework, share resources, and see their practice."
       />
 
       <AssignedStudentsList items={items} />

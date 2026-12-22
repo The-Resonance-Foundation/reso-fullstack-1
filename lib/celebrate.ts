@@ -5,7 +5,7 @@
  * center of the viewport (or a given origin). Fire-and-forget; respects
  * prefers-reduced-motion.
  */
-const COLORS = ["#F8B269", "#F08C2E", "#8FE3A8", "#FBF6EE", "#C57326", "#A9EDC0"]
+const COLORS = ["#F4B942", "#2E3A68", "#FFCB5E", "#4C7DFF", "#1C2547"]
 
 export function celebrate(origin?: { x: number; y: number }) {
   if (typeof window === "undefined") return
@@ -33,11 +33,4 @@ export function celebrate(origin?: { x: number; y: number }) {
     document.body.appendChild(el)
     window.setTimeout(() => el.remove(), 1100)
   }
-}
-
-/** Convenience: celebrate from the position of a click/submit event target. */
-export function celebrateFrom(target: HTMLElement | null) {
-  if (!target) return celebrate()
-  const r = target.getBoundingClientRect()
-  celebrate({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { EventList } from "@/components/site/event-list"
-import { Mark, PageHero } from "@/components/site/ui"
+import { ExternalLink, Mark, PageHero, SeasonYear } from "@/components/site/ui"
 import { siteConfig } from "@/lib/config/site"
 import { routes } from "@/lib/routes"
 
@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "2027 Season",
   description:
     "Clinics, camp, concerts and our winter fundraiser: every date on The Resonance Foundation's 2027 calendar.",
+  alternates: { canonical: routes.events },
 }
 
 export default function EventsPage() {
@@ -39,7 +40,8 @@ export default function EventsPage() {
         </a>
       </PageHero>
 
-      <section id="calendar" className="rf-section">
+      <section id="calendar" className="rf-section rf-has-year">
+        <SeasonYear />
         <div className="rf-wrap rf-stack">
           <h2 className="rf-h2">Every date, in one place.</h2>
           <EventList />
@@ -54,9 +56,9 @@ export default function EventsPage() {
               Clinic dates and camp registration often open on short notice. Join the newsletter at
               the bottom of this page, or follow us on Instagram.
             </p>
-            <a className="rf-tl" href={instagram.url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="rf-tl" href={instagram.url}>
               Follow {instagram.handle}
-            </a>
+            </ExternalLink>
           </div>
           <div className="rf-item">
             <h3>Want us at your event?</h3>

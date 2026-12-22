@@ -1,5 +1,5 @@
 // Renders docs/handbook/handbook.html to docs/Resonance-Portal-Handbook.pdf
-// using the locally installed Chrome (puppeteer-core).
+// using the Chrome installed on this computer.
 import puppeteer from "puppeteer-core"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { join } from "node:path"
@@ -9,7 +9,7 @@ const htmlPath = join(ROOT, "docs", "handbook", "handbook.html")
 const outPath = join(ROOT, "docs", "Resonance-Portal-Handbook.pdf")
 
 const browser = await puppeteer.launch({
-  executablePath: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  channel: "chrome",
   headless: true,
 })
 const page = await browser.newPage()

@@ -1,62 +1,50 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { canReviewApplicants, verifySession } from "@/lib/auth/dal"
-import { isValidApplicantStageTransition } from "@/lib/events/helpers"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
-import type { Applicant } from "@/types/database"
-import {
-  applicantStageSchema,
-  type ApplicantStageFormState,
-} from "@/lib/validations/phase23"
+import type { ActionState } from "@/lib/actions/state"
+import { ALREADY_REVIEWED, moveApplicant, reviewApplicant } from "@/lib/auth/applicant-review"
+import { nextApplicantStages } from "@/lib/auth/applicant-roles"
+import { createAdminClient } from "@/lib/supabase/admin"
+import type { ApplicantStage } from "@/types/enums"
+import { routes } from "@/lib/routes"
 
+/** Moves an application by hand. Accept and Reject have their own actions. */
 export async function updateApplicantStage(
-  _prev: ApplicantStageFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<ApplicantStageFormState> {
-  const validated = applicantStageSchema.safeParse({
-    applicantId: formData.get("applicantId"),
-    stage: formData.get("stage"),
-  })
+): Promise<ActionState> {
+  const review = await reviewApplicant(formData)
+  if (review.refusal !== undefined) return { message: review.refusal }
 
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
+  const { applicant, reviewerId } = review
+  const stage = formData.get("stage") as ApplicantStage
+  if (!nextApplicantStages(applicant.stage).includes(stage)) {
+    return { message: "An application can't be moved there. Use Accept or Reject to decide it." }
   }
 
-  await verifySession()
-  const supabase = await getServerClientOrThrow()
-
-  const { data: applicant } = await supabase
-    .from("applicants")
-    .select("*")
-    .eq("id", validated.data.applicantId)
-    .maybeSingle()
-
-  if (!applicant) {
-    return { message: "Applicant not found." }
+  if (!(await moveApplicant(applicant, applicant.stage, stage, reviewerId))) {
+    return { message: ALREADY_REVIEWED }
   }
 
-  const record = applicant as Applicant
-  const allowed = await canReviewApplicants(record.chapter_id)
-  if (!allowed) {
-    return { message: "You are not authorized to update this applicant." }
-  }
+  revalidatePath(routes.portal.dashboard, "layout")
+  return { success: true, message: `Application moved to ${stage}.` }
+}
 
-  if (!isValidApplicantStageTransition(record.stage, validated.data.stage)) {
-    return {
-      message: `Cannot move applicant from ${record.stage} to ${validated.data.stage}.`,
-    }
-  }
+/** Deletes the application only. Any role it led to stays until removed. */
+export async function deleteApplicant(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const review = await reviewApplicant(formData)
+  if (review.refusal !== undefined) return { message: review.refusal }
 
-  const { error } = await supabase
-    .from("applicants")
-    .update({ stage: validated.data.stage })
-    .eq("id", validated.data.applicantId)
-
+  const { applicant } = review
+  const { error } = await createAdminClient().from("applicants").delete().eq("id", applicant.id)
   if (error) {
-    return { message: error.message }
+    console.error("deleteApplicant", error.message)
+    return { message: "We couldn't delete that application. Please try again." }
   }
 
-  revalidatePath("/dashboard/applicants")
-  return { success: true, message: `Applicant moved to ${validated.data.stage}.` }
+  revalidatePath(routes.portal.dashboard, "layout")
+  return { success: true, message: `Deleted ${applicant.full_name}'s application.` }
 }

@@ -1,6 +1,15 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { GiveBox, LineList, Mark, PageHero, Photo } from "@/components/site/ui"
+import {
+  ExternalLink,
+  GiveBox,
+  Items,
+  LineList,
+  Mark,
+  PageHero,
+  Photo,
+  Stat,
+} from "@/components/site/ui"
 import { siteMetadata, stats } from "@/content"
 import { siteConfig } from "@/lib/config/site"
 import { routes } from "@/lib/routes"
@@ -8,6 +17,7 @@ import { routes } from "@/lib/routes"
 export const metadata: Metadata = {
   title: "About",
   description: siteMetadata.taglineExtended,
+  alternates: { canonical: routes.about },
 }
 
 const values = [
@@ -124,10 +134,7 @@ export default function AboutPage() {
         <div className="rf-wrap">
           <div className="rf-stats rf-stats-5">
             {stats.impactStats.map((stat) => (
-              <div key={stat.label}>
-                <b>{stat.value}</b>
-                {stat.label.charAt(0) + stat.label.slice(1).toLowerCase()}
-              </div>
+              <Stat key={stat.label} {...stat} />
             ))}
           </div>
         </div>
@@ -137,12 +144,7 @@ export default function AboutPage() {
         <div className="rf-wrap rf-stack">
           <h2 className="rf-h2">Four values in every lesson.</h2>
           <div className="rf-grid-4">
-            {values.map((value) => (
-              <div key={value.title} className="rf-item">
-                <h3>{value.title}</h3>
-                <p>{value.body}</p>
-              </div>
-            ))}
+            <Items items={values} />
           </div>
         </div>
       </section>
@@ -151,14 +153,9 @@ export default function AboutPage() {
         <div className="rf-wrap rf-stack">
           <div className="rf-head">
             <h2 className="rf-h2">What resonance looks like.</h2>
-            <a
-              className="rf-tl"
-              href={siteConfig.links.social.instagram.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <ExternalLink className="rf-tl" href={siteConfig.links.social.instagram.url}>
               More on Instagram
-            </a>
+            </ExternalLink>
           </div>
           <div className="rf-mosaic">
             {moments.map((photo) => (

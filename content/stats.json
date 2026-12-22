@@ -1,23 +1,24 @@
 {
   "impactStats": [
-    { "value": "150+", "label": "Dedicated Tutors" },
-    { "value": "50+", "label": "Volunteers" },
-    { "value": "12,000+", "label": "Lives Impacted" },
-    { "value": "$25,000+", "label": "Raised for Music Education" },
-    { "value": "30+", "label": "Leadership Officers" }
-  ],
-  "homeStats": [
-    { "value": "150+", "label": "Dedicated Tutors" },
-    { "value": "50+", "label": "Volunteers" },
-    { "value": "12,000+", "label": "Lives Impacted" },
-    { "value": "$25,000+", "label": "Raised for Music" },
-    { "value": "30+", "label": "Leadership Officers" }
-  ],
-  "highlights": [
-    { "value": "100%", "label": "Student-Led Initiative" }
-  ],
-  "donationRaised": {
-    "value": "$25,000+",
-    "label": "For music education initiatives"
-  }
+    {
+      "value": "150+",
+      "label": "Dedicated tutors"
+    },
+    {
+      "value": "50+",
+      "label": "Volunteers"
+    },
+    {
+      "value": "12,000+",
+      "label": "Lives impacted"
+    },
+    {
+      "value": "$25,000+",
+      "label": "Raised for music education"
+    },
+    {
+      "value": "30+",
+      "label": "Leadership officers"
+    }
+  ]
 }

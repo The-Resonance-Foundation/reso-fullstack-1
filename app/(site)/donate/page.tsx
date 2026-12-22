@@ -1,13 +1,14 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { DonatePicker } from "@/components/site/donate-picker"
-import { LineList, Mark, PageHero } from "@/components/site/ui"
+import { ExternalLink, LineList, Mark, PageHero } from "@/components/site/ui"
 import { siteConfig } from "@/lib/config/site"
 import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "Donate",
   description: "Your generosity helps us provide free music education to students who need it most.",
+  alternates: { canonical: routes.donate },
 }
 
 const impact = [
@@ -92,14 +93,9 @@ export default function DonatePage() {
             <div className="rf-item">
               <h3>Spread the word</h3>
               <p>Follow us and share our posts with families who could use free lessons.</p>
-              <a
-                className="rf-tl"
-                href={social.instagram.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <ExternalLink className="rf-tl" href={social.instagram.url}>
                 Follow on Instagram
-              </a>
+              </ExternalLink>
             </div>
           </div>
         </div>

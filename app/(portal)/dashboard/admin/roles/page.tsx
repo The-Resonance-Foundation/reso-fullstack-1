@@ -3,17 +3,13 @@ import { redirect } from "next/navigation"
 import { PageHeader } from "@/components/portal/page-header"
 import { AssignRoleDialog } from "@/components/portal/role-assignment-form"
 import { RoleAssignmentsTabs } from "@/components/portal/role-assignments-table"
-import type { AssignerScope } from "@/components/portal/role-assignment-form"
-import {
-  canAssignRoles,
-  getActiveRoleNames,
-  getAllChapters,
-  getPortalMembers,
-  getRoleAssignments,
-} from "@/lib/auth/dal"
+import { canAssignRoles } from "@/lib/auth/permissions"
+import { getUserRoles } from "@/lib/auth/session"
+import { getManagedChapters } from "@/lib/data/chapters"
+import { getPortalMembers, getRoleAssignments } from "@/lib/data/members"
 
 export const metadata: Metadata = {
-  title: "Roles & Permissions",
+  title: "Roles",
   description: "Assign and remove portal roles.",
 }
 
@@ -21,32 +17,28 @@ export default async function AdminRolesPage() {
   const allowed = await canAssignRoles()
   if (!allowed) redirect("/dashboard")
 
-  const [assignments, chapters, members, roleNames] = await Promise.all([
+  const [assignments, chapters, members, viewerRoles] = await Promise.all([
     getRoleAssignments(),
-    getAllChapters(),
+    getManagedChapters(),
     getPortalMembers(),
-    getActiveRoleNames(),
+    getUserRoles(),
   ])
-
-  const scope: AssignerScope = roleNames.includes("board_of_director")
-    ? "board"
-    : roleNames.includes("program_administrator")
-      ? "org_admin"
-      : "chapter"
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
-        title="Roles & permissions"
-        description="Assign and manage chapter or organization-wide roles for portal members in your scope."
-        actions={<AssignRoleDialog chapters={chapters} members={members} scope={scope} />}
+        title="Roles"
+        description="Give people a role, or take one away. A role decides what someone can see and do here."
+        actions={
+          <AssignRoleDialog chapters={chapters} members={members} viewerRoles={viewerRoles} />
+        }
       />
 
       <RoleAssignmentsTabs
         assignments={assignments}
         chapters={chapters}
         members={members}
-        scope={scope}
+        viewerRoles={viewerRoles}
       />
     </div>
   )

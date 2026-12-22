@@ -1,21 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { useActionState } from "react"
-import { toast } from "sonner"
 import { Pencil, Plus } from "lucide-react"
-import { upsertChapter, type AdminActionState } from "@/app/actions/admin"
+import { upsertChapter } from "@/app/actions/admin"
+import { SubmitButton } from "@/components/forms/submit-button"
+import { FormDialog } from "@/components/forms/form-dialog"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+import { DialogFooter } from "@/components/ui/dialog"
 import { FormFieldError } from "@/components/forms/form-field-error"
+import { useFormAction } from "@/components/forms/use-form-action"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -25,33 +18,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Spinner } from "@/components/ui/spinner"
 import type { Chapter } from "@/types/database"
 import { CHAPTER_STATUSES } from "@/types/enums"
 
-export function ChapterForm({
+function ChapterForm({
   chapter,
   onSuccess,
 }: {
   chapter?: Chapter
-  onSuccess?: () => void
+  onSuccess: () => void
 }) {
-  const [state, formAction, pending] = useActionState(
-    async (prev: AdminActionState, formData: FormData) => {
-      const result = await upsertChapter(prev, formData)
-      if (result?.success) {
-        toast.success(result.message ?? "Saved.")
-        onSuccess?.()
-      } else if (result?.message) {
-        toast.error(result.message)
-      }
-      return result
-    },
-    undefined
-  )
+  const { state, pending, onSubmit } = useFormAction(upsertChapter, { onSuccess })
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4">
       {chapter ? <input type="hidden" name="chapterId" value={chapter.id} /> : null}
 
       <div className="space-y-2">
@@ -61,8 +41,18 @@ export function ChapterForm({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="slug">Slug</Label>
-        <Input id="slug" name="slug" defaultValue={chapter?.slug} required />
+        <Label htmlFor="slug">Web address name</Label>
+        <Input
+          id="slug"
+          name="slug"
+          defaultValue={chapter?.slug}
+          required
+          autoCapitalize="none"
+          aria-describedby="slug-hint"
+        />
+        <p id="slug-hint" className="text-xs text-muted-foreground">
+          The short name used in links, like north-dallas. Small letters, numbers, and hyphens.
+        </p>
         <FormFieldError errors={state?.errors?.slug} />
       </div>
 
@@ -94,10 +84,9 @@ export function ChapterForm({
       </div>
 
       <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {pending ? <Spinner size="sm" /> : null}
-          {pending ? "Saving..." : chapter ? "Update chapter" : "Create chapter"}
-        </Button>
+        <SubmitButton pending={pending} pendingLabel="Saving...">
+          {chapter ? "Update chapter" : "Create chapter"}
+        </SubmitButton>
       </DialogFooter>
     </form>
   )
@@ -107,25 +96,22 @@ export function NewChapterDialog({ trigger }: { trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger ?? (
+    <FormDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        trigger ?? (
           <Button>
             <Plus className="h-4 w-4" aria-hidden />
             New chapter
           </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New chapter</DialogTitle>
-          <DialogDescription>
-            Add a chapter used across enrollment and role assignment.
-          </DialogDescription>
-        </DialogHeader>
-        <ChapterForm onSuccess={() => setOpen(false)} />
-      </DialogContent>
-    </Dialog>
+        )
+      }
+      title="New chapter"
+      description="Families can enroll in it and people can hold roles in it right away. "
+    >
+      <ChapterForm onSuccess={() => setOpen(false)} />
+    </FormDialog>
   )
 }
 
@@ -133,20 +119,23 @@ export function EditChapterDialog({ chapter }: { chapter: Chapter }) {
   const [open, setOpen] = useState(false)
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <FormDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
         <Button variant="outline" size="sm">
           <Pencil className="h-3.5 w-3.5" aria-hidden />
           Edit
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit {chapter.name}</DialogTitle>
-          <DialogDescription>Update chapter details and status.</DialogDescription>
-        </DialogHeader>
-        <ChapterForm chapter={chapter} onSuccess={() => setOpen(false)} />
-      </DialogContent>
-    </Dialog>
+      }
+      title={
+        <>
+          Edit {chapter.name}
+        </>
+      }
+      description="Change its details, or make it inactive."
+    >
+      <ChapterForm chapter={chapter} onSuccess={() => setOpen(false)} />
+    </FormDialog>
   )
 }

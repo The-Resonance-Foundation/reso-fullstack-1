@@ -1,99 +1,62 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 /*
- * Design tokens — The Resonance Foundation
- * Light is the brand's warm cream/maroon/gold palette (shared with the
- * marketing site). Dark is a warm charcoal-brown counterpart scoped to
- * `.dark`; marketing/auth layouts pin themselves to `.light`.
+ * One theme for the member portal and the sign-in pages, using the same navy,
+ * gold and stone as the public site (which has its own styles in
+ * components/site/site.css).
  */
-:root,
-.light {
+:root {
   color-scheme: light;
-  --background: #faf7f2;
-  --foreground: #2c1810;
+  --navy: #2e3a68;
+  --navy-deep: #1c2547;
+  --gold: #f4b942;
+  --gold-soft: #fdf1d6;
+
+  --background: #f5f2f1;
+  --foreground: #3f3436;
   --card: #ffffff;
-  --card-foreground: #2c1810;
-  --primary: #6b1f3a;
-  --primary-foreground: #faf7f2;
-  --secondary: #f0e6d8;
-  --secondary-foreground: #3d2318;
-  --muted: #f3ede4;
-  --muted-foreground: #6b5c52;
-  --accent: #c9a227;
-  --accent-foreground: #2c1810;
-  --border: #e5ddd2;
-  --input: #e5ddd2;
-  --ring: #6b1f3a;
-  --destructive: #b42318;
-  --destructive-foreground: #faf7f2;
+  --card-foreground: #3f3436;
   --popover: #ffffff;
-  --popover-foreground: #2c1810;
-  --success: #15803d;
-  --success-foreground: #f0fdf4;
-  --warning: #b45309;
-  --warning-foreground: #fffbeb;
-  --sidebar: #f4eee4;
-  --sidebar-foreground: #2c1810;
-  --sidebar-accent: #eae2d3;
-  --sidebar-accent-foreground: #2c1810;
-  --sidebar-border: #e3dac9;
-  --sidebar-primary: #6b1f3a;
-  --sidebar-ring: #6b1f3a;
-  /* Categorical chart palette — validated (CVD/contrast/chroma) via dataviz
-     six-checks for light surfaces. Assign in fixed order, never cycle. */
-  --chart-1: #8e2d4d;
-  --chart-2: #8f6f1d;
-  --chart-3: #0e8763;
-  --chart-4: #4a63b8;
-  --chart-5: #c06744;
+  --popover-foreground: #3f3436;
+  --primary: #2e3a68;
+  --primary-foreground: #ffffff;
+  --secondary: #e9e6ef;
+  --secondary-foreground: #2e3a68;
+  --muted: #f0ecea;
+  --muted-foreground: #665b5e;
+  --accent: #ece8e6;
+  --accent-foreground: #2e3a68;
+  --border: #ddd7d4;
+  --input: #cfc8c6;
+  --ring: #2e3a68;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --success: #17683a;
+  --warning: #865300;
+  --sidebar-border: #3a4675;
   --radius: 0.75rem;
 }
 
-.dark {
-  color-scheme: dark;
-  --background: #151110;
-  --foreground: #f2ebe1;
-  --card: #1e1815;
-  --card-foreground: #f2ebe1;
-  --primary: #b13e64;
-  --primary-foreground: #fdf6f8;
-  --secondary: #2b231e;
-  --secondary-foreground: #ecdfd0;
-  --muted: #251f1a;
-  --muted-foreground: #a3958a;
-  --accent: #d6b354;
-  --accent-foreground: #201708;
-  --border: #302823;
-  --input: #362d26;
-  --ring: #c76d8b;
-  --destructive: #e05252;
-  --destructive-foreground: #fef2f2;
-  --popover: #251e1a;
-  --popover-foreground: #f2ebe1;
-  --success: #3fbf7f;
-  --success-foreground: #0b2416;
-  --warning: #f0a83c;
-  --warning-foreground: #241a06;
-  --sidebar: #191412;
-  --sidebar-foreground: #f2ebe1;
-  --sidebar-accent: #292118;
-  --sidebar-accent-foreground: #f2ebe1;
-  --sidebar-border: #2b231e;
-  --sidebar-primary: #d6b354;
-  --sidebar-ring: #c76d8b;
-  /* Dark-mode categorical palette — separately validated against the dark
-     card surface (#1e1815); not an automatic flip of the light palette. */
-  --chart-1: #bb4f6e;
-  --chart-2: #ad8a1f;
-  --chart-3: #12907b;
-  --chart-4: #5c76d2;
-  --chart-5: #c76a45;
+/* Navy areas (sidebar, phone menu, call-out card) flip the same tokens. */
+.on-navy {
+  color: #ffffff;
+  --background: #1c2547;
+  --foreground: #ffffff;
+  --muted-foreground: #c9cfe6;
+  --primary: #f4b942;
+  --primary-foreground: #1c2547;
+  --accent: rgb(255 255 255 / 0.1);
+  --accent-foreground: #ffffff;
+  --border: #3a4675;
+  --ring: #f4b942;
 }
 
 @theme inline {
+  --color-navy: var(--navy);
+  --color-navy-deep: var(--navy-deep);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -114,41 +77,41 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --font-sans: var(--font-inter);
-  --font-serif: var(--font-playfair);
+  --font-sans: var(--font-poppins);
   --radius-xl: calc(var(--radius) + 4px);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-inter), system-ui, sans-serif;
+/* A border without a color of its own would be the color of the text. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
 }
 
 html {
   scroll-behavior: smooth;
 }
 
-/* Tailwind's preflight resets buttons to cursor: default — every interactive
-   control should invite the click. */
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-poppins), system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.01em;
+}
+
+/* Tailwind resets buttons to cursor: default. */
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]),
 select:not(:disabled),
@@ -158,342 +121,141 @@ input[type="radio"]:not(:disabled) {
   cursor: pointer;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-playfair), Georgia, serif;
-}
-
 ::selection {
-  background: color-mix(in srgb, var(--primary) 22%, transparent);
+  background: color-mix(in srgb, var(--gold) 45%, transparent);
 }
 
-/* Slim, theme-aware scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: var(--input) transparent;
 }
-*::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+
+/* --- Surfaces ------------------------------------------------------------ */
+
+.surface-card {
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(63 52 54 / 0.04);
 }
-*::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 9999px;
+
+.surface-popover {
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 24px 60px rgb(28 37 71 / 0.18);
 }
-*::-webkit-scrollbar-track {
-  background: transparent;
+
+.surface-inset {
+  border-radius: 12px;
+  background: var(--muted);
 }
+
+/* The navy call-out card, e.g. "applications awaiting review". */
+.promo-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background:
+    radial-gradient(90% 90% at 95% 0%, rgb(244 185 66 / 0.28), transparent 70%),
+    var(--navy);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.promo-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 40px rgb(28 37 71 / 0.25);
+}
+
+/* --- Controls ------------------------------------------------------------ */
+
+.btn-primary,
+.btn-outline,
+.btn-secondary,
+.btn-ghost {
+  border-radius: 999px;
+  font-weight: 600;
+  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+.btn-primary:active,
+.btn-outline:active,
+.btn-secondary:active {
+  transform: scale(0.97);
+}
+.btn-primary:hover {
+  background: var(--navy-deep);
+  box-shadow: 0 10px 22px rgb(46 58 104 / 0.25);
+  transform: translateY(-1px);
+}
+.btn-outline {
+  border-color: var(--input);
+  background: var(--card);
+}
+
+.field-control {
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--card);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.field-control:hover {
+  border-color: #a79d9a;
+}
+.field-control:focus,
+.field-control:focus-visible,
+.field-control:focus-within {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgb(244 185 66 / 0.45);
+  outline: none;
+}
+
+/* --- Motion -------------------------------------------------------------- */
 
 @keyframes accordion-down {
   from { height: 0; }
   to { height: var(--radix-accordion-content-height); }
 }
+.animate-accordion-down { animation: accordion-down 0.2s ease-out; }
 
 @keyframes accordion-up {
   from { height: var(--radix-accordion-content-height); }
   to { height: 0; }
 }
+.animate-accordion-up { animation: accordion-up 0.2s ease-out; }
 
-.animate-accordion-down {
-  animation: accordion-down 0.2s ease-out;
-}
-
-.animate-accordion-up {
-  animation: accordion-up 0.2s ease-out;
-}
-
-/* Skeleton shimmer sweep */
 @keyframes shimmer {
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
 }
+.animate-shimmer { animation: shimmer 1.8s ease-in-out infinite; }
 
-.animate-shimmer {
-  animation: shimmer 1.8s ease-in-out infinite;
-}
-
-/* Staggered list/page entrance — set --stagger-index per item */
+/* List and page entrance. Set --stagger-index per item. Kept short because it
+   plays after the content has already loaded. */
 @keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(14px); }
 }
-
-/* Entrance timing is felt as page latency, since it plays once content has
-   already loaded. Short enough to read as polish, not as waiting. */
 .animate-fade-up {
   animation: fade-up 0.3s cubic-bezier(0.22, 0.9, 0.35, 1) both;
   animation-delay: calc(var(--stagger-index, 0) * 28ms);
 }
 
-/* Respect a reduced-motion preference: show content immediately. */
-@media (prefers-reduced-motion: reduce) {
-  .animate-fade-up,
-  .animate-grow-bar {
-    animation-duration: 0.01ms;
-    animation-delay: 0ms;
-  }
-}
-
-/* ===========================================================================
- * Aurora glass theme — member portal
- * Warm amber glassmorphism from the "Resonance ERP" Claude Design project.
- * Scoped to `.portal-aurora` (paired with `.dark` so dark tokens apply);
- * marketing/auth-light surfaces are untouched.
- * ======================================================================== */
-
-.portal-aurora {
-  color-scheme: dark;
-  /* Radix portals (dialogs, sheets) mount in <body>, outside the themed
-     shell, and re-apply this class — set the text color here so un-classed
-     children (labels, triggers) never inherit the marketing theme's dark
-     ink onto a dark surface. */
-  color: var(--foreground);
-  --background: #14100d;
-  --foreground: #f4ede3;
-  --card: #221a13;
-  --card-foreground: #f4ede3;
-  --primary: #f08c2e;
-  --primary-foreground: #251403;
-  --secondary: rgba(255, 242, 226, 0.07);
-  --secondary-foreground: #ecdfd0;
-  --muted: rgba(255, 242, 226, 0.055);
-  --muted-foreground: #b9aa99;
-  --accent: rgba(255, 242, 226, 0.08);
-  --accent-foreground: #f4ede3;
-  --border: rgba(255, 240, 222, 0.12);
-  --input: rgba(255, 240, 222, 0.14);
-  --ring: #f6a54a;
-  --destructive: #ff7d68;
-  --destructive-foreground: #2a0e08;
-  --popover: #251c14;
-  --popover-foreground: #f4ede3;
-  --success: #8fe3a8;
-  --success-foreground: #0b2416;
-  --warning: #f8b269;
-  --warning-foreground: #241a06;
-  --sidebar: transparent;
-  --sidebar-foreground: #f4ede3;
-  --sidebar-accent: rgba(255, 242, 226, 0.07);
-  --sidebar-accent-foreground: #f4ede3;
-  --sidebar-border: rgba(255, 240, 222, 0.08);
-  --sidebar-primary: #f8b269;
-  --sidebar-ring: #f6a54a;
-  /* Categorical palette tuned for the warm dark glass surface. */
-  --chart-1: #f5a75c;
-  --chart-2: #8fe3a8;
-  --chart-3: #6cbde6;
-  --chart-4: #b3a1ff;
-  --chart-5: #f0e3d0;
-  --radius: 0.85rem;
-  /* Accent ramp (hi = +26% white, lo = +20% black of #F08C2E) */
-  --acc: #f08c2e;
-  --acc-hi: #f8b269;
-  --acc-lo: #c57326;
-  font-family: var(--font-dm), var(--font-inter), system-ui, sans-serif;
-}
-
-.portal-aurora h1,
-.portal-aurora h2,
-.portal-aurora h3,
-.portal-aurora h4,
-.portal-aurora h5,
-.portal-aurora h6,
-.portal-aurora .font-serif {
-  font-family: var(--font-sora), var(--font-dm), sans-serif;
-  letter-spacing: -0.01em;
-}
-
-.portal-aurora ::selection {
-  background: rgba(240, 140, 46, 0.35);
-}
-
-.portal-aurora a {
-  text-decoration-color: rgba(246, 165, 74, 0.5);
-}
-
-/* --- Shell + surfaces ---------------------------------------------------- */
-
-.portal-aurora .glass-shell {
-  border: 1px solid rgba(255, 240, 222, 0.13);
-  background: rgba(24, 18, 13, 0.66);
-  backdrop-filter: blur(26px);
-  -webkit-backdrop-filter: blur(26px);
-  box-shadow:
-    0 40px 90px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.portal-aurora .surface-card {
-  border-radius: 20px;
-  border: 1px solid rgba(255, 238, 216, 0.1);
-  background: linear-gradient(165deg, rgba(255, 241, 224, 0.055), rgba(255, 241, 224, 0.018));
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-/* Global (not scope-nested): Radix overlays portal into <body>, outside the
-   .portal-aurora wrapper, so content components carry the theme classes
-   themselves. */
-.surface-popover {
-  border-radius: 18px;
-  border: 1px solid rgba(255, 240, 222, 0.13);
-  background: rgba(32, 24, 17, 0.94);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow:
-    0 30px 70px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-.portal-aurora .surface-inset {
-  border-radius: 12px;
-  background: rgba(255, 242, 226, 0.035);
-}
-
-/* --- Controls ------------------------------------------------------------ */
-
-.portal-aurora .btn-primary {
-  background: linear-gradient(135deg, var(--acc-hi), var(--acc-lo));
-  color: #251403;
-  font-weight: 700;
-  border-radius: 12px;
-  border: none;
-  box-shadow: 0 8px 18px color-mix(in oklab, var(--acc-lo) 35%, transparent);
-  transition: transform 0.18s, box-shadow 0.2s, filter 0.2s;
-}
-.portal-aurora .btn-primary:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06);
-  box-shadow: 0 12px 24px color-mix(in oklab, var(--acc-lo) 42%, transparent);
-}
-.portal-aurora .btn-primary:active {
-  transform: translateY(0) scale(0.98);
-}
-
-.portal-aurora .btn-outline {
-  background: rgba(255, 242, 226, 0.06);
-  border: 1px solid rgba(255, 240, 222, 0.14);
-  color: var(--foreground);
-  border-radius: 12px;
-  font-weight: 600;
-  transition: background 0.2s, transform 0.18s;
-}
-.portal-aurora .btn-outline:hover {
-  background: rgba(255, 242, 226, 0.11);
-  color: var(--foreground);
-}
-.portal-aurora .btn-outline:active {
-  transform: scale(0.98);
-}
-
-.portal-aurora .btn-secondary {
-  background: rgba(255, 242, 226, 0.07);
-  color: var(--secondary-foreground);
-  border-radius: 12px;
-  transition: background 0.2s;
-}
-.portal-aurora .btn-secondary:hover {
-  background: rgba(255, 242, 226, 0.12);
-}
-
-.portal-aurora .btn-ghost {
-  border-radius: 10px;
-  transition: background 0.2s, color 0.2s;
-}
-.portal-aurora .btn-ghost:hover {
-  background: rgba(255, 242, 226, 0.07);
-}
-
-/* Native <select> popup lists take their colors from the element itself; the
-   translucent glass field background made options unreadable on Windows.
-   Paint options explicitly. */
-.portal-aurora select option,
-.portal-aurora select optgroup {
-  background-color: #241b14;
-  color: #f4ede3;
-}
-.portal-aurora select option:disabled {
-  color: #9a8873;
-}
-
-.portal-aurora .field-control {
-  background: rgba(255, 242, 226, 0.05);
-  border: 1px solid rgba(255, 240, 222, 0.12);
-  border-radius: 12px;
-  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
-}
-.portal-aurora .field-control:hover {
-  border-color: rgba(255, 240, 222, 0.2);
-}
-.portal-aurora .field-control:focus,
-.portal-aurora .field-control:focus-visible,
-.portal-aurora .field-control:focus-within {
-  border-color: color-mix(in oklab, var(--acc) 55%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--acc) 18%, transparent);
-  outline: none;
-}
-
-/* --- Motion vocabulary ---------------------------------------------------- */
-
-@keyframes aurora-drift {
-  0% { transform: translate(0, 0) scale(1); }
-  100% { transform: translate(50px, -36px) scale(1.1); }
-}
-
-@keyframes grow-bar {
-  from { transform: scaleY(0); }
-  to { transform: scaleY(1); }
-}
-.animate-grow-bar {
-  transform-origin: bottom;
-  animation: grow-bar 0.7s cubic-bezier(0.3, 1.3, 0.4, 1) both;
-  animation-delay: calc(var(--stagger-index, 0) * 60ms + 250ms);
-}
-
-@keyframes chart-draw {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
-
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(240, 140, 46, 0.55); }
-  70% { box-shadow: 0 0 0 7px rgba(240, 140, 46, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(240, 140, 46, 0); }
+  0% { box-shadow: 0 0 0 0 rgb(244 185 66 / 0.7); }
+  70%, 100% { box-shadow: 0 0 0 7px rgb(244 185 66 / 0); }
 }
-.animate-pulse-ring {
-  animation: pulse-ring 2.4s ease-out infinite;
-}
-
-@keyframes eq-bar {
-  0%, 100% { transform: scaleY(0.4); }
-  50% { transform: scaleY(1); }
-}
-.animate-eq {
-  transform-origin: center;
-  animation: eq-bar 2.2s ease-in-out infinite;
-}
+.animate-pulse-ring { animation: pulse-ring 2.4s ease-out infinite; }
 
 @keyframes pop-in {
   0% { opacity: 0; transform: scale(0.7); }
   60% { transform: scale(1.06); }
-  100% { opacity: 1; transform: scale(1); }
 }
-.animate-pop-in {
-  animation: pop-in 0.45s cubic-bezier(0.3, 1.3, 0.4, 1) both;
-}
+.animate-pop-in { animation: pop-in 0.45s cubic-bezier(0.3, 1.3, 0.4, 1) both; }
 
-/* Success burst particles (see lib/celebrate.ts) */
+/* Success burst (lib/celebrate.ts) */
 @keyframes celebrate-particle {
-  0% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); }
-  100% {
+  to {
     opacity: 0;
-    transform: translate(var(--cx, 0px), var(--cy, -70px)) scale(0.4) rotate(var(--cr, 180deg));
+    transform: translate(var(--cx, 0), var(--cy, -70px)) scale(0.4) rotate(var(--cr, 180deg));
   }
 }
 .celebrate-particle {
@@ -504,41 +266,14 @@ h1, h2, h3, h4, h5, h6 {
   animation: celebrate-particle 0.8s cubic-bezier(0.16, 0.8, 0.4, 1) both;
 }
 
-/* Accent promo card (e.g. "applications awaiting review") */
-.portal-aurora .promo-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: 20px;
-  border: 1px solid color-mix(in oklab, var(--acc) 28%, transparent);
-  background:
-    radial-gradient(
-      130% 140% at 12% 0%,
-      color-mix(in oklab, var(--acc) 52%, transparent),
-      color-mix(in oklab, var(--acc-lo) 22%, transparent) 48%,
-      transparent 72%
-    ),
-    linear-gradient(160deg, #33200f, #1d1108);
-  transition: transform 0.2s;
-}
-.portal-aurora .promo-card:hover {
-  transform: translateY(-3px);
-}
-
-/* Nav active pill glow */
-.portal-aurora .nav-pill-active {
-  background: linear-gradient(135deg, var(--acc-hi), var(--acc-lo));
-  box-shadow: 0 6px 16px color-mix(in oklab, var(--acc) 35%, transparent);
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  html {
-    scroll-behavior: auto;
-  }
+  html { scroll-behavior: auto; }
 }

@@ -1,32 +1,23 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { useActionState } from "react"
-import { toast } from "sonner"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Plus, UserCog } from "lucide-react"
 import {
   assignTutorToStudent,
   removeTutorAssignment,
 } from "@/app/actions/tutor-assignments"
+import { FormDialog } from "@/components/forms/form-dialog"
+import { ConfirmActionButton } from "@/components/forms/confirm-action-button"
 import { FormFieldError } from "@/components/forms/form-field-error"
-import { NativeSelect } from "@/components/forms/native-select"
+import { useFormAction } from "@/components/forms/use-form-action"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { TimeAgo } from "@/components/time-ago"
 import { Button } from "@/components/ui/button"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DataTable } from "@/components/ui/data-table"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
-import { Label } from "@/components/ui/label"
-import { initials, timeAgo } from "@/lib/utils"
-import type { TutorAssignmentFormState } from "@/lib/validations/phase23"
+import { PeoplePicker, type PickerPerson } from "@/components/ui/people-picker"
+import { initials } from "@/lib/utils"
 import type { Student, StudentTutorAssignment } from "@/types/database"
 
 type TutorOption = {
@@ -36,188 +27,155 @@ type TutorOption = {
   chapters: { name: string } | null
 }
 
-export function TutorAssignmentForm({
-  students,
-  tutors,
-  onSuccess,
-}: {
+/** By chapter, students still waiting for a tutor first. */
+function studentPeople(
+  students: Student[],
+  assignments: StudentTutorAssignment[]
+): PickerPerson[] {
+  const tutorOf = new Map(
+    assignments.map((row) => [row.student_id, row.profiles?.full_name ?? "a tutor"])
+  )
+  return students
+    .toSorted((a, b) => Number(tutorOf.has(a.id)) - Number(tutorOf.has(b.id)))
+    .map((student) => {
+      const tutor = tutorOf.get(student.id)
+      return {
+        id: student.id,
+        name: `${student.first_name} ${student.last_name}`,
+        detail: [student.instrument, tutor ? `taught by ${tutor}` : "no tutor yet"]
+          .filter(Boolean)
+          .join(", "),
+        group: student.chapters?.name ?? "No chapter",
+      }
+    })
+    .toSorted((a, b) => a.group.localeCompare(b.group))
+}
+
+function tutorPeople(
+  tutors: TutorOption[],
+  assignments: StudentTutorAssignment[]
+): PickerPerson[] {
+  return tutors
+    .map((tutor) => {
+      const count = assignments.filter((row) => row.tutor_user_id === tutor.user_id).length
+      return {
+        id: tutor.user_id,
+        name: tutor.profiles?.full_name ?? "Tutor",
+        detail: count
+          ? `Teaches ${count} ${count === 1 ? "student" : "students"}`
+          : "No students yet",
+        group: tutor.chapters?.name ?? "No chapter",
+      }
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+}
+
+type AssignTutorProps = {
   students: Student[]
   tutors: TutorOption[]
-  onSuccess?: () => void
-}) {
+  /** The current matches, so people can see who still needs one. */
+  assignments: StudentTutorAssignment[]
+}
+
+function TutorAssignmentForm({
+  students,
+  tutors,
+  assignments,
+  onSuccess,
+}: AssignTutorProps & { onSuccess: () => void }) {
   const [studentId, setStudentId] = useState("")
   const [tutorUserId, setTutorUserId] = useState("")
+  const { state, pending, onSubmit } = useFormAction(assignTutorToStudent, { onSuccess })
 
-  const selectedStudent = students.find((s) => s.id === studentId)
-  const eligibleTutors = selectedStudent
-    ? tutors.filter((t) => t.chapter_id === selectedStudent.chapter_id)
-    : tutors
-
-  const [state, action, pending] = useActionState(
-    async (prevState: TutorAssignmentFormState, formData: FormData) => {
-      const result = await assignTutorToStudent(prevState, formData)
-      if (result?.success) {
-        toast.success(result.message ?? "Tutor assigned.")
-        setStudentId("")
-        setTutorUserId("")
-        onSuccess?.()
-      } else if (result?.message) {
-        toast.error(result.message)
-      }
-      return result
-    },
-    undefined
-  )
-
-  function handleStudentChange(nextStudentId: string) {
-    setStudentId(nextStudentId)
-    // Reset the tutor pick if it isn't eligible for the new student's chapter.
-    const nextStudent = students.find((s) => s.id === nextStudentId)
-    if (
-      tutorUserId &&
-      nextStudent &&
-      !tutors.some(
-        (t) => t.user_id === tutorUserId && t.chapter_id === nextStudent.chapter_id
-      )
-    ) {
-      setTutorUserId("")
-    }
-  }
+  const student = students.find((s) => s.id === studentId)
+  const chapterTutors = tutors.filter((t) => t.chapter_id === student?.chapter_id)
 
   if (!students.length) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No active students found for your chapter.
-      </p>
-    )
+    return <p className="text-sm text-muted-foreground">There are no active students yet.</p>
   }
 
   return (
-    <form action={action} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="studentId">Student</Label>
-        <NativeSelect
-          id="studentId"
+        <PeoplePicker
+          label="Student"
           name="studentId"
-          required
+          placeholder="Search students"
+          people={studentPeople(students, assignments)}
           value={studentId}
-          onChange={(event) => handleStudentChange(event.target.value)}
-        >
-          <option value="" disabled>
-            Select student
-          </option>
-          {students.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.first_name} {s.last_name} · {s.chapters?.name}
-            </option>
-          ))}
-        </NativeSelect>
+          onChange={(id) => {
+            setStudentId(id)
+            setTutorUserId("")
+          }}
+        />
         <FormFieldError errors={state?.errors?.studentId} />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="tutorUserId">Tutor</Label>
-        <NativeSelect
-          id="tutorUserId"
-          name="tutorUserId"
-          required
-          value={tutorUserId}
-          onChange={(event) => setTutorUserId(event.target.value)}
-          disabled={!studentId}
-        >
-          <option value="" disabled>
-            {studentId ? "Select tutor" : "Select a student first"}
-          </option>
-          {eligibleTutors.map((t) => (
-            <option key={`${t.user_id}:${t.chapter_id}`} value={t.user_id}>
-              {t.profiles?.full_name ?? t.user_id}
-              {t.chapters?.name ? ` · ${t.chapters.name}` : ""}
-            </option>
-          ))}
-        </NativeSelect>
-        <FormFieldError errors={state?.errors?.tutorUserId} />
-        {studentId && eligibleTutors.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            No active tutors in this student&apos;s chapter. Accept tutor applicants
-            first on the Applicants page.
-          </p>
-        ) : null}
-        {!studentId && tutors.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            No active tutors found for your chapter. Accept tutor applicants first
-            on the Applicants page.
-          </p>
-        ) : null}
-      </div>
+      {student && chapterTutors.length ? (
+        <div className="space-y-2">
+          <PeoplePicker
+            label="Tutor"
+            name="tutorUserId"
+            placeholder="Search tutors"
+            people={tutorPeople(chapterTutors, assignments)}
+            value={tutorUserId}
+            onChange={setTutorUserId}
+          />
+          <FormFieldError errors={state?.errors?.tutorUserId} />
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {student
+            ? "This student's chapter has no active tutors yet. Accept a tutor on the Applicants page first."
+            : "Pick a student to see the tutors in their chapter."}
+        </p>
+      )}
 
       <Button
         type="submit"
         disabled={pending || !studentId || !tutorUserId}
         className="w-full sm:w-auto"
       >
-        {pending ? "Assigning…" : "Assign tutor"}
+        {pending ? "Assigning..." : "Assign tutor"}
       </Button>
     </form>
   )
 }
 
-export function AssignTutorDialog({
-  students,
-  tutors,
-}: {
-  students: Student[]
-  tutors: TutorOption[]
-}) {
+export function AssignTutorDialog(props: AssignTutorProps) {
   const [open, setOpen] = useState(false)
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <FormDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
         <Button size="sm">
           <Plus aria-hidden />
           Assign tutor
         </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Assign tutor</DialogTitle>
-          <DialogDescription>
-            Connect a tutor with a student they will teach.
-          </DialogDescription>
-        </DialogHeader>
-        <TutorAssignmentForm
-          students={students}
-          tutors={tutors}
-          onSuccess={() => setOpen(false)}
-        />
-      </DialogContent>
-    </Dialog>
+      }
+      title="Assign tutor"
+      description="A student has one tutor at a time, so a new tutor replaces the old one. Everyone involved gets an email."
+    >
+      <TutorAssignmentForm {...props} onSuccess={() => setOpen(false)} />
+    </FormDialog>
   )
 }
 
 function EndAssignmentButton({ assignmentId }: { assignmentId: string }) {
-  async function handleConfirm() {
-    const formData = new FormData()
-    formData.set("id", assignmentId)
-    const result = await removeTutorAssignment(undefined, formData)
-    if (result?.success) {
-      toast.success(result.message ?? "Tutor assignment ended.")
-    } else {
-      toast.error(result?.message ?? "Couldn't end this assignment.")
-    }
-  }
-
   return (
-    <ConfirmDialog
+    <ConfirmActionButton
       trigger={
         <Button type="button" size="sm" variant="outline">
           End assignment
         </Button>
       }
       title="End this tutor assignment?"
-      description="The tutor will no longer see this student's lessons or be able to schedule new ones."
+      description="The tutor will no longer see this student's lessons or be able to schedule new ones. The tutor and the family get an email."
       confirmLabel="End assignment"
-      onConfirm={handleConfirm}
+      action={removeTutorAssignment}
+      fields={{ id: assignmentId }}
     />
   )
 }
@@ -256,14 +214,14 @@ export function TutorAssignmentsList({
       {
         id: "chapter",
         header: "Chapter",
-        accessorFn: (row) => row.chapters?.name ?? "—",
+        accessorFn: (row) => row.chapters?.name ?? "No chapter",
       },
       {
         id: "since",
         header: "Since",
         accessorFn: (row) => row.created_at,
         cell: ({ row }) => (
-          <span className="text-muted-foreground">{timeAgo(row.original.created_at)}</span>
+          <span className="text-muted-foreground"><TimeAgo at={row.original.created_at} /></span>
         ),
       },
       {
@@ -279,7 +237,7 @@ export function TutorAssignmentsList({
     <DataTable
       columns={columns}
       data={assignments}
-      searchPlaceholder="Search assignments…"
+      searchPlaceholder="Search assignments"
       emptyState={
         <EmptyState
           icon={<UserCog aria-hidden />}

@@ -2,11 +2,11 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
-import { EventDetailPanel } from "@/components/portal/events-panel"
+import { EventDetail } from "@/components/portal/events/event-detail"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { canManageEvents, canAccessPortalFeatures } from "@/lib/auth/dal"
-import { getEventWithMeta } from "@/lib/data/phase23"
+import { canManageEvents, canAccessPortalFeatures } from "@/lib/auth/permissions"
+import { getEventWithMeta } from "@/lib/data/events"
 import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
@@ -26,9 +26,7 @@ export default async function EventDetailPage({
   const event = await getEventWithMeta(id)
   if (!event) notFound()
 
-  // Scope management to this event: chapter events need that chapter's
-  // leadership; org-wide events belong to board/program admins/corporate.
-  const canManage = await canManageEvents(event.chapter_id ?? undefined)
+  const canManage = await canManageEvents(event.chapter_id)
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
@@ -39,9 +37,9 @@ export default async function EventDetailPage({
         </Link>
       </Button>
       <Card className="animate-fade-up overflow-hidden">
-        <div className="h-1.5 w-full bg-gradient-to-r from-primary to-accent" aria-hidden />
+        <div className="h-1.5 w-full bg-gradient-to-r from-primary to-gold" aria-hidden />
         <CardContent className="pt-6">
-          <EventDetailPanel event={event} canManage={canManage} />
+          <EventDetail event={event} canManage={canManage} />
         </CardContent>
       </Card>
     </div>

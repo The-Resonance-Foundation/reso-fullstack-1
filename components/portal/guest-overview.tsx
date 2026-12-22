@@ -1,13 +1,13 @@
 "use client"
 
-import { useActionState, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { HeartHandshake, NotebookPen, UserPlus } from "lucide-react"
-import { toast } from "sonner"
 import {
   transferToParentAccount,
   updateOnboardingNote,
 } from "@/app/actions/account"
+import { ConfirmActionButton } from "@/components/forms/confirm-action-button"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -16,8 +16,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { FormFieldError } from "@/components/forms/form-field-error"
+import { useFormAction } from "@/components/forms/use-form-action"
 import { NativeSelect } from "@/components/forms/native-select"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -25,7 +25,7 @@ import { routes } from "@/lib/routes"
 import type { Chapter } from "@/types/database"
 
 function OnboardingNoteCard({ initialNote }: { initialNote: string | null }) {
-  const [state, action, pending] = useActionState(updateOnboardingNote, undefined)
+  const { state, pending, onSubmit } = useFormAction(updateOnboardingNote)
 
   return (
     <Card className="animate-fade-up">
@@ -36,12 +36,12 @@ function OnboardingNoteCard({ initialNote }: { initialNote: string | null }) {
         </CardTitle>
         <CardDescription>
           Already part of the organization, or told you would be onboarded
-          directly? Write a short note here — it appears under your name in the
-          members list so the right role can be assigned to you.
+          directly? Write a short note here. Administrators see it next to your
+          name when they give out roles.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form action={action} className="space-y-3">
+        <form onSubmit={onSubmit} className="space-y-3">
           <div className="space-y-2">
             <Label htmlFor="onboarding-note" className="sr-only">
               Note for administrators
@@ -52,19 +52,10 @@ function OnboardingNoteCard({ initialNote }: { initialNote: string | null }) {
               rows={3}
               maxLength={500}
               defaultValue={initialNote ?? ""}
-              placeholder='For example: "I am the new treasurer for the Dallas chapter — please assign my officer role."'
+              placeholder='For example: "I am the new treasurer for the Dallas chapter. Please give me my officer role."'
             />
             <FormFieldError errors={state?.errors?.note} />
           </div>
-          {state?.message ? (
-            <p
-              className={
-                state.success ? "text-sm text-primary" : "text-sm text-destructive"
-              }
-            >
-              {state.message}
-            </p>
-          ) : null}
           <Button type="submit" variant="secondary" disabled={pending}>
             {pending ? "Saving..." : "Save note"}
           </Button>
@@ -76,8 +67,7 @@ function OnboardingNoteCard({ initialNote }: { initialNote: string | null }) {
 
 function ParentTransferCard({ chapters }: { chapters: Chapter[] }) {
   const [chapterId, setChapterId] = useState("")
-  const chapterName =
-    chapters.find((chapter) => chapter.id === chapterId)?.name ?? ""
+  const chapterName = chapters.find((chapter) => chapter.id === chapterId)?.name
 
   return (
     <Card className="animate-fade-up">
@@ -87,9 +77,8 @@ function ParentTransferCard({ chapters }: { chapters: Chapter[] }) {
           Here as a parent?
         </CardTitle>
         <CardDescription>
-          If you are enrolling a child, transfer this account to a parent
-          account. Pick your chapter, confirm, and you can enroll your students
-          right away — every lesson is free.
+          Pick your chapter to turn this into a parent account. Then you can
+          enroll your children right away. Every lesson is free.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -110,22 +99,16 @@ function ParentTransferCard({ chapters }: { chapters: Chapter[] }) {
             ))}
           </NativeSelect>
         </div>
-        <ConfirmDialog
+        <ConfirmActionButton
           trigger={
-            <Button disabled={!chapterId}>Transfer to a parent account</Button>
+            <Button disabled={!chapterId}>Make this a parent account</Button>
           }
-          title="Transfer to a parent account?"
-          description={`This turns your account into a parent (family) account with the ${chapterName || "selected"} chapter, so you can enroll students and request free lessons. An administrator can adjust this later if anything changes.`}
-          confirmLabel="Confirm transfer"
+          title="Make this a parent account?"
+          description={`You will be a parent in the ${chapterName} chapter, so you can enroll your children and request lessons. An administrator can change this later.`}
+          confirmLabel="Yes, I am a parent"
           destructive={false}
-          onConfirm={async () => {
-            const formData = new FormData()
-            formData.set("chapterId", chapterId)
-            const result = await transferToParentAccount(undefined, formData)
-            // On success the action redirects to My Students; reaching here
-            // with a message means it was refused.
-            if (result?.message) toast.error(result.message)
-          }}
+          action={transferToParentAccount}
+          fields={{ chapterId }}
         />
       </CardContent>
     </Card>
@@ -145,9 +128,8 @@ export function GuestOverview({
         <CardHeader>
           <CardTitle className="text-lg">Welcome to the Resonance portal</CardTitle>
           <CardDescription>
-            Your account is active, but it does not have a role yet. Apply for a
-            position from the Applications tab, or use one of the options below
-            and an administrator will set you up.
+            Your account works, but it doesn&apos;t have a role yet. Apply for a
+            position, or use one of the options below.
           </CardDescription>
         </CardHeader>
         <CardContent>

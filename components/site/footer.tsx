@@ -1,6 +1,8 @@
 import Link from "next/link"
+import { Brand } from "@/components/site/brand"
 import { Field } from "@/components/site/field"
 import { SiteForm } from "@/components/site/site-form"
+import { ExternalLink } from "@/components/site/ui"
 import { siteConfig } from "@/lib/config/site"
 import { routes } from "@/lib/routes"
 
@@ -63,10 +65,10 @@ export function SiteFooter({ isAuthenticated }: { isAuthenticated: boolean }) {
           </SiteForm>
         </div>
         <div className="rf-footer-cols">
-          <p>
-            <b>The Resonance Foundation</b>
-            {siteConfig.footerBlurb}
-          </p>
+          <div className="rf-footer-brand">
+            <Brand />
+            <p>{siteConfig.footerBlurb}</p>
+          </div>
           {columns.map((column) => (
             <div key={column.title}>
               <h3>{column.title}</h3>
@@ -86,18 +88,17 @@ export function SiteFooter({ isAuthenticated }: { isAuthenticated: boolean }) {
                 <a href={links.email.mailto}>{links.email.address}</a>
               </li>
               <li>
-                <a href={links.social.instagram.url} target="_blank" rel="noopener noreferrer">
-                  Instagram
-                </a>
+                <ExternalLink href={links.social.instagram.url}>Instagram</ExternalLink>
               </li>
               <li>
-                <a href={links.social.facebook.url} target="_blank" rel="noopener noreferrer">
-                  Facebook
-                </a>
+                <ExternalLink href={links.social.facebook.url}>Facebook</ExternalLink>
               </li>
             </ul>
           </div>
         </div>
+        <p className="rf-footer-word" aria-hidden="true">
+          RESONANCE
+        </p>
         <div className="rf-footer-end">
           <span>
             &copy; {new Date().getFullYear()} The Resonance Foundation. {siteConfig.footerCredit}.

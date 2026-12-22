@@ -11,9 +11,9 @@ import { ExportCsvButton } from "@/components/portal/export-csv-button"
 import { PageHeader } from "@/components/portal/page-header"
 import { PaginationBar } from "@/components/portal/pagination-bar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { canManageDonations, canViewDonations } from "@/lib/auth/dal"
+import { canManageDonations, canViewDonations } from "@/lib/auth/permissions"
 import { getDonationSeries } from "@/lib/data/dashboard"
-import { getDonationTotalsForAdmin, getDonationsForAdmin } from "@/lib/data/phase6"
+import { getDonationTotalsForAdmin, getDonationsForAdmin } from "@/lib/data/donations"
 import { routes } from "@/lib/routes"
 
 export const dynamic = "force-dynamic"
@@ -50,7 +50,7 @@ export default async function AdminDonationsPage({
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageHeader
         title="Donations"
-        description="PayPal webhook donations and manual offline entries. v1 tracks organization-wide gifts only."
+        description="Gifts made through PayPal, plus checks and cash recorded by hand."
         actions={
           <div className="flex items-center gap-2">
             <ExportCsvButton dataset="donations" />
@@ -69,7 +69,7 @@ export default async function AdminDonationsPage({
         />
         <StatCard
           index={1}
-          label="Donations count"
+          label="Donations"
           value={totals.completedCount}
           icon={<Receipt aria-hidden />}
           hint="Completed gifts, all time"
@@ -98,7 +98,7 @@ export default async function AdminDonationsPage({
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Donation history</CardTitle>
-          <CardDescription>Most recent {donations.length} entries</CardDescription>
+          <CardDescription>Newest first</CardDescription>
         </CardHeader>
         <CardContent>
           <DonationsDataTable donations={donations} />

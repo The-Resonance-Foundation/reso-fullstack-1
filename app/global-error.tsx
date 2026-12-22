@@ -26,14 +26,14 @@ export default function GlobalError({
           alignItems: "center",
           justifyContent: "center",
           padding: "24px",
-          background: "#FDFCF9",
-          color: "#33384E",
+          background: "#FAFAFD",
+          color: "#3F3436",
           fontFamily: "system-ui, sans-serif",
           textAlign: "center",
         }}
       >
         <div style={{ maxWidth: 460 }}>
-          <h1 style={{ fontSize: 26, fontWeight: 700, color: "#2A397B", margin: "0 0 12px" }}>
+          <h1 style={{ fontSize: 26, fontWeight: 700, color: "#2E3A68", margin: "0 0 12px" }}>
             Something went out of tune
           </h1>
           <p style={{ margin: "0 0 24px", lineHeight: 1.6 }}>
@@ -43,8 +43,8 @@ export default function GlobalError({
           <button
             onClick={() => window.location.reload()}
             style={{
-              background: "#2A397B",
-              color: "#FDFCF9",
+              background: "#2E3A68",
+              color: "#FAFAFD",
               border: "none",
               borderRadius: 8,
               padding: "10px 22px",

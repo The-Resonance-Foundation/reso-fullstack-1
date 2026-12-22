@@ -1,21 +1,20 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { LegalPage, LegalSection } from "@/components/site/legal"
+import { LegalEmail, LegalPage, LegalSection } from "@/components/site/legal"
 import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
     "How The Resonance Foundation collects, uses, and protects information about families, students, and volunteers.",
+  alternates: { canonical: routes.privacy },
 }
 
 const LAST_UPDATED = "December 22, 2026"
-const CONTACT_EMAIL = "administrator@theresonancefoundation.org"
 
 export default function PrivacyPolicyPage() {
   return (
     <LegalPage title="Privacy Policy" updated={LAST_UPDATED}>
-
       <LegalSection title="Who we are">
         <p>
           The Resonance Foundation (&ldquo;we&rdquo;, &ldquo;us&rdquo;) is a Texas
@@ -77,9 +76,7 @@ export default function PrivacyPolicyPage() {
         <p>
           A parent or guardian may review the information we hold about their student,
           ask us to correct it, or ask us to delete it at any time by emailing{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>
-            {CONTACT_EMAIL}
-          </a>
+          <LegalEmail />
           .
         </p>
       </LegalSection>
@@ -113,9 +110,7 @@ export default function PrivacyPolicyPage() {
           reasonable period afterward for organizational record-keeping. Donation
           records are kept as required for nonprofit accounting. To request deletion of
           your account or your student&rsquo;s information, email{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>
-            {CONTACT_EMAIL}
-          </a>
+          <LegalEmail />
           .
         </p>
       </LegalSection>
@@ -139,9 +134,7 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="Contact">
         <p>
           The Resonance Foundation ·{" "}
-          <a href={`mailto:${CONTACT_EMAIL}`}>
-            {CONTACT_EMAIL}
-          </a>
+          <LegalEmail />
         </p>
         <p>
           See also our <Link href={routes.terms}>Terms of Service</Link>.

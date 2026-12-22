@@ -1,8 +1,9 @@
 "use client"
 
 import { startTransition, useActionState, useRef, useState } from "react"
-import { sendSiteForm, type SiteFormState } from "@/app/actions/site-forms"
+import { sendSiteForm } from "@/app/actions/site-forms"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
+import type { ActionState } from "@/lib/actions/state"
 import type { SiteFormKind } from "@/lib/site-forms"
 
 const CAPTCHA_ON = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
@@ -37,9 +38,9 @@ export function SiteForm({
   const [started, setStarted] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [state, submit, pending] = useActionState(
-    async (prev: SiteFormState, formData: FormData) => {
+    async (prev: ActionState, formData: FormData) => {
       const next = await sendSiteForm(prev, formData)
-      if (next?.ok) formRef.current?.reset()
+      if (next?.success) formRef.current?.reset()
       return next
     },
     undefined
@@ -69,7 +70,7 @@ export function SiteForm({
         {busy ? "Sending" : submitLabel}
       </button>
       <p role="status" className="rf-form-status">
-        {!busy && state && (state.ok ? success : state.message)}
+        {!busy && state && (state.success ? success : state.message)}
       </p>
     </form>
   )

@@ -2,50 +2,59 @@
 
 import { randomUUID } from "crypto"
 import { revalidatePath } from "next/cache"
-import { canManageLessons, verifySession } from "@/lib/auth/dal"
-import { revalidateTutorStudentPaths } from "@/lib/portal/revalidate-tutor"
+import { z } from "zod"
+import { invalidForm, type ActionState } from "@/lib/actions/state"
+import { runsChapter, tutorsInChapter } from "@/lib/auth/permissions"
+import { verifySession } from "@/lib/auth/session"
+import { isActiveTutorOf } from "@/lib/lessons/access"
+import { revalidateTutorStudentPaths } from "@/lib/portal/revalidate"
+import { MAX_UPLOAD_BYTES, contentTypeOf, extensionOf, isChapterFile } from "@/lib/resources/files"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
-import {
-  resourceSchema,
-  type ResourceFormState,
-} from "@/lib/validations/phase23"
+import { resourceSchema, uploadSchema } from "@/lib/validations/resources"
+import { routes } from "@/lib/routes"
 
-// Mirrors the 'resources' storage bucket config (supabase/migrations/
-// 20260710000001_portal_hardening.sql) — keep these two in lockstep.
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-const ALLOWED_UPLOAD_MIME_TYPES = new Set([
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-  "audio/mpeg",
-  "audio/wav",
-  "audio/mp4",
-  "video/mp4",
-  "text/plain",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-])
+const BUCKET = "resources"
+const UPLOAD_FAILED = "We couldn't upload the file. Please try again."
 
-// The resourceSchema/resource_storage_type enum has no dedicated "upload"
-// value — uploaded files reuse the existing "supabase" storage type. The UI
-// presents this option to users as "Upload file".
-const UPLOAD_STORAGE_TYPE = "supabase" as const
+type UploadTicket =
+  | { ticket: { path: string; token: string; contentType: string } }
+  | { ticket: null; problem: NonNullable<ActionState> }
 
-function sanitizeFileName(name: string) {
-  return name.replace(/[^a-zA-Z0-9._-]/g, "_")
+/**
+ * Step one of sharing a file: a one-time link the browser uploads to directly,
+ * because files are too big to pass through a server action. addResource
+ * finishes the job.
+ */
+export async function startResourceUpload(formData: FormData): Promise<UploadTicket> {
+  const validated = uploadSchema.safeParse({
+    chapterId: formData.get("chapterId"),
+    studentId: formData.get("studentId") || undefined,
+    fileName: formData.get("fileName"),
+    fileSize: formData.get("fileSize"),
+  })
+  if (!validated.success) return { ticket: null, problem: invalidForm(validated.error)! }
+
+  const user = await verifySession()
+  const { chapterId, studentId, fileName } = validated.data
+  const problem = await whyNotAllowed(user.id, chapterId, studentId)
+  if (problem) return { ticket: null, problem: { message: problem } }
+
+  const { data, error } = await createAdminClient()
+    .storage.from(BUCKET)
+    .createSignedUploadUrl(`${chapterId}/${randomUUID()}.${extensionOf(fileName)}`)
+  if (error) {
+    console.error("startResourceUpload", error.message)
+    return { ticket: null, problem: { message: UPLOAD_FAILED } }
+  }
+  return {
+    ticket: { path: data.path, token: data.token, contentType: contentTypeOf(fileName)! },
+  }
 }
 
 export async function addResource(
-  _prev: ResourceFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<ResourceFormState> {
+): Promise<ActionState> {
   const validated = resourceSchema.safeParse({
     chapterId: formData.get("chapterId"),
     studentId: formData.get("studentId") || undefined,
@@ -53,151 +62,140 @@ export async function addResource(
     description: formData.get("description") || undefined,
     storageType: formData.get("storageType"),
     url: formData.get("url") || undefined,
+    storagePath: formData.get("storagePath") || undefined,
   })
-
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
-  }
-
-  const isUpload = validated.data.storageType === UPLOAD_STORAGE_TYPE
-
-  if (
-    (validated.data.storageType === "link" || validated.data.storageType === "drive") &&
-    !validated.data.url
-  ) {
-    return { message: "URL is required for link and drive resources." }
-  }
-
-  let file: File | null = null
-  if (isUpload) {
-    const rawFile = formData.get("file")
-    if (!(rawFile instanceof File) || rawFile.size === 0) {
-      return { message: "Choose a file to upload." }
-    }
-    if (rawFile.size > MAX_UPLOAD_BYTES) {
-      return { message: "That file is too large — the limit is 20MB." }
-    }
-    if (!ALLOWED_UPLOAD_MIME_TYPES.has(rawFile.type)) {
-      return {
-        message:
-          "That file type isn't supported. Upload a PDF, image, audio/video clip, text file, or Office document.",
-      }
-    }
-    file = rawFile
-  }
+  if (!validated.success) return invalidForm(validated.error)
 
   const user = await verifySession()
-  // canManageLessons is chapter-scoped for tutors too — no global fallback,
-  // so a tutor in chapter A can no longer post resources into chapter B.
-  const allowed = await canManageLessons(validated.data.chapterId)
-  if (!allowed) {
-    return { message: "You are not authorized to add resources for this chapter." }
-  }
+  const { chapterId, studentId, title, description, storageType, url, storagePath } =
+    validated.data
+  const isUpload = storageType === "supabase"
+  const problem =
+    (await whyNotAllowed(user.id, chapterId, studentId)) ??
+    (isUpload ? await whyUploadIsBad(storagePath!) : null)
+  if (problem) return { message: problem }
 
-  const supabase = await getServerClientOrThrow()
-
-  if (validated.data.studentId) {
-    // RLS scopes visibility: tutors can only see assigned students, officers
-    // their chapter's. The student must also live in the target chapter.
-    const { data: student } = await supabase
-      .from("students")
-      .select("id, chapter_id")
-      .eq("id", validated.data.studentId)
-      .maybeSingle()
-
-    if (!student || student.chapter_id !== validated.data.chapterId) {
-      return { message: "You can only attach resources to students you work with." }
-    }
-  }
-
-  let storagePath: string | null = null
-  const admin = isUpload ? createAdminClient() : null
-
-  if (isUpload && file && admin) {
-    storagePath = `${validated.data.chapterId}/${randomUUID()}-${sanitizeFileName(file.name)}`
-    const { error: uploadError } = await admin.storage
-      .from("resources")
-      .upload(storagePath, file, { contentType: file.type })
-
-    if (uploadError) {
-      return { message: `Upload failed: ${uploadError.message}` }
-    }
-  }
-
-  const { error } = await supabase.from("resources").insert({
-    chapter_id: validated.data.chapterId,
-    student_id: validated.data.studentId || null,
+  const { error } = await createAdminClient().from("resources").insert({
+    chapter_id: chapterId,
+    student_id: studentId ?? null,
     uploaded_by: user.id,
-    title: validated.data.title,
-    description: validated.data.description ?? null,
-    storage_type: validated.data.storageType,
-    url: isUpload ? null : validated.data.url ?? null,
-    storage_path: storagePath,
+    title,
+    description: description ?? null,
+    storage_type: storageType,
+    url: isUpload ? null : url,
+    storage_path: isUpload ? storagePath : null,
   })
-
   if (error) {
-    if (storagePath && admin) {
-      // Best-effort cleanup — the row insert failed, don't leave an orphaned
-      // object in the bucket. Non-fatal if this also fails.
-      const { error: removeError } = await admin.storage.from("resources").remove([storagePath])
-      if (removeError) {
-        console.error("addResource: failed to remove orphaned upload", removeError.message)
-      }
-    }
-    return { message: error.message }
+    console.error("addResource", error.message)
+    if (isUpload) await removeFile(storagePath!)
+    return { message: "We couldn't add the resource. Please try again." }
   }
 
-  revalidatePath("/dashboard/resources")
-  revalidatePath("/dashboard/admin/docs")
-  if (validated.data.studentId) {
-    revalidateTutorStudentPaths(validated.data.studentId)
-  }
+  revalidateResources(studentId)
   return { success: true, message: "Resource added." }
 }
 
+/** Whoever shared a resource can remove it, and so can the chapter's leaders. */
 export async function deleteResource(
-  _prev: ResourceFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<ResourceFormState> {
-  const id = String(formData.get("id") ?? "")
-  if (!id) return { message: "Missing resource id." }
+): Promise<ActionState> {
+  const id = z.uuid().safeParse(formData.get("id"))
+  if (!id.success) return { message: "That resource could not be found." }
 
-  await verifySession()
-  const supabase = await getServerClientOrThrow()
-
-  const { data: resource } = await supabase
+  const user = await verifySession()
+  const admin = createAdminClient()
+  const { data: resource } = await admin
     .from("resources")
-    .select("chapter_id, storage_path")
-    .eq("id", id)
+    .select("chapter_id, student_id, uploaded_by, storage_path")
+    .eq("id", id.data)
     .maybeSingle()
+  if (!resource) return { message: "That resource was already removed." }
 
-  if (!resource) {
-    return { message: "Resource not found." }
-  }
-
-  const allowed = await canManageLessons(resource.chapter_id)
+  const allowed =
+    (resource.uploaded_by === user.id && (await tutorsInChapter(resource.chapter_id))) ||
+    (await runsChapter(resource.chapter_id))
   if (!allowed) {
-    return { message: "You are not authorized to delete this resource." }
+    return { message: "Only the person who shared this or a chapter leader can remove it." }
   }
 
-  const { error } = await supabase.from("resources").delete().eq("id", id)
+  const { data: deleted, error } = await admin
+    .from("resources")
+    .delete()
+    .eq("id", id.data)
+    .select("id")
   if (error) {
-    return { message: error.message }
+    console.error("deleteResource", error.message)
+    return { message: "We couldn't remove the resource. Please try again." }
   }
+  if (deleted.length && resource.storage_path) await removeUnusedFile(resource)
 
-  if (resource.storage_path) {
-    // Best-effort — the row is already gone either way, just don't leave the
-    // file behind in storage.
-    const admin = createAdminClient()
-    const { error: removeError } = await admin.storage
-      .from("resources")
-      .remove([resource.storage_path])
-    if (removeError) {
-      console.error("deleteResource: failed to remove storage object", removeError.message)
-    }
-  }
-
-  revalidatePath("/dashboard/resources")
-  revalidatePath("/dashboard/admin/docs")
+  revalidateResources(resource.student_id)
   return { success: true, message: "Resource removed." }
+}
+
+/** Why this member can't share with this chapter or student. Null when they can. */
+async function whyNotAllowed(userId: string, chapterId: string, studentId?: string) {
+  const leads = await runsChapter(chapterId)
+  if (!leads && !(await tutorsInChapter(chapterId))) {
+    return "You can only share resources with a chapter you tutor in or lead."
+  }
+  if (!studentId) return null
+
+  const { data: student } = await createAdminClient()
+    .from("students")
+    .select("id, chapter_id")
+    .eq("id", studentId)
+    .maybeSingle()
+  if (student?.chapter_id !== chapterId) return "That student isn't in the chapter you picked."
+  if (!leads && !(await isActiveTutorOf(userId, student))) {
+    return "You can only share resources with your own students."
+  }
+  return null
+}
+
+/** Checks what really arrived in storage, not what the browser said it sent. */
+async function whyUploadIsBad(path: string) {
+  const admin = createAdminClient()
+  const [{ data: file, error }, { data: owners }] = await Promise.all([
+    admin.storage.from(BUCKET).info(path),
+    admin.from("resources").select("id").eq("storage_path", path),
+  ])
+  if (error || !owners || owners.length) return UPLOAD_FAILED
+
+  const isExpected =
+    file.contentType === contentTypeOf(path) &&
+    file.size !== undefined &&
+    file.size <= MAX_UPLOAD_BYTES
+  if (isExpected) return null
+  await removeFile(path)
+  return "That file is too large or isn't a supported kind. Choose another one."
+}
+
+/** Leaves the file alone when it isn't this chapter's or another resource still uses it. */
+async function removeUnusedFile({
+  storage_path: path,
+  chapter_id: chapterId,
+}: {
+  storage_path: string
+  chapter_id: string
+}) {
+  if (!isChapterFile(path, chapterId)) return
+  const { data: users, error } = await createAdminClient()
+    .from("resources")
+    .select("id")
+    .eq("storage_path", path)
+    .limit(1)
+  if (!error && !users.length) await removeFile(path)
+}
+
+async function removeFile(path: string) {
+  const { error } = await createAdminClient().storage.from(BUCKET).remove([path])
+  if (error) console.error("resource file not removed", path, error.message)
+}
+
+function revalidateResources(studentId?: string | null) {
+  revalidatePath(routes.portal.resources)
+  revalidatePath(routes.portal.admin.docs)
+  if (studentId) revalidateTutorStudentPaths(studentId)
 }

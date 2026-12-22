@@ -1,14 +1,56 @@
 {
-  "id": "WH-FIXTURE-001",
+  "id": "WH-CAPTURE-1",
+  "event_version": "1.0",
+  "resource_version": "2.0",
+  "create_time": "2026-06-01T10:00:05.000Z",
+  "resource_type": "capture",
   "event_type": "PAYMENT.CAPTURE.COMPLETED",
+  "summary": "Payment completed for $ 50.0 USD",
   "resource": {
-    "id": "CAPTURE-FIXTURE-001",
-    "amount": { "currency_code": "USD", "value": "25.00" },
+    "id": "CAPTURE1",
+    "amount": {
+      "currency_code": "USD",
+      "value": "50.00"
+    },
+    "final_capture": true,
+    "seller_receivable_breakdown": {
+      "gross_amount": {
+        "currency_code": "USD",
+        "value": "50.00"
+      },
+      "paypal_fee": {
+        "currency_code": "USD",
+        "value": "1.49"
+      },
+      "net_amount": {
+        "currency_code": "USD",
+        "value": "48.51"
+      }
+    },
+    "supplementary_data": {
+      "related_ids": {
+        "order_id": "ORDER1"
+      }
+    },
     "create_time": "2026-06-01T10:00:00Z",
-    "update_time": "2026-06-01T10:00:01Z",
-    "payer": {
-      "email_address": "fixture@example.com",
-      "name": { "given_name": "Test", "surname": "Donor" }
-    }
+    "update_time": "2026-06-03T10:00:00Z",
+    "status": "COMPLETED",
+    "links": [
+      {
+        "href": "https://api.paypal.com/v2/payments/captures/CAPTURE1",
+        "rel": "self",
+        "method": "GET"
+      },
+      {
+        "href": "https://api.paypal.com/v2/payments/captures/CAPTURE1/refund",
+        "rel": "refund",
+        "method": "POST"
+      },
+      {
+        "href": "https://api.paypal.com/v2/checkout/orders/ORDER1",
+        "rel": "up",
+        "method": "GET"
+      }
+    ]
   }
 }

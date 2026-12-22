@@ -1,30 +1,23 @@
 "use server"
 
-import { canWriteAuditLogs, verifySession } from "@/lib/auth/dal"
+import { z } from "zod"
+import type { ActionState } from "@/lib/actions/state"
+import { canWriteAuditLogs } from "@/lib/auth/permissions"
+import { verifySession } from "@/lib/auth/session"
+import { revalidateAdminPaths } from "@/lib/portal/revalidate"
 import { getServerClientOrThrow } from "@/lib/supabase/server"
-import { revalidateAdminPaths } from "@/lib/portal/revalidate-admin"
-import {
-  auditLogNoteSchema,
-  type AuditLogNoteFormState,
-} from "@/lib/validations/phase6"
+import { auditLogNoteSchema } from "@/lib/validations/audit-logs"
 
 export async function createAuditLogNote(
-  _prev: AuditLogNoteFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AuditLogNoteFormState> {
-  const validated = auditLogNoteSchema.safeParse({
-    summary: formData.get("summary"),
-  })
-
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
-  }
-
+): Promise<ActionState> {
   const user = await verifySession()
-  const allowed = await canWriteAuditLogs()
-  if (!allowed) {
-    return { message: "You are not authorized to write audit logs." }
+  if (!(await canWriteAuditLogs())) {
+    return { message: "Only board members and program administrators can add notes." }
   }
+  const parsed = auditLogNoteSchema.safeParse(Object.fromEntries(formData))
+  if (!parsed.success) return { errors: z.flattenError(parsed.error).fieldErrors }
 
   const supabase = await getServerClientOrThrow()
   const { error } = await supabase.from("audit_logs").insert({
@@ -33,14 +26,14 @@ export async function createAuditLogNote(
     entity_type: "audit_log",
     entity_id: null,
     chapter_id: null,
-    summary: validated.data.summary,
+    summary: parsed.data.summary,
     metadata: {},
   })
-
   if (error) {
-    return { message: error.message }
+    console.error("createAuditLogNote", error.message)
+    return { message: "The note was not saved. Please try again." }
   }
 
   revalidateAdminPaths()
-  return { success: true, message: "Audit note added." }
+  return { success: true, message: "Note added." }
 }

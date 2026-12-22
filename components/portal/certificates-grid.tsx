@@ -3,17 +3,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
+import { formatDate, formatDateOnly } from "@/lib/format/date"
+import { countHours } from "@/lib/volunteer/totals"
 import type { Certificate } from "@/types/database"
-
-const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-})
-
-function formatDateOnly(value: string) {
-  return DATE_FORMAT.format(new Date(`${value}T00:00:00`))
-}
 
 export function CertificatesGrid({ certificates }: { certificates: Certificate[] }) {
   if (!certificates.length) {
@@ -21,7 +13,7 @@ export function CertificatesGrid({ certificates }: { certificates: Certificate[]
       <EmptyState
         icon={<Award aria-hidden />}
         title="No certificates yet"
-        description="Certificates are issued automatically once a chapter officer approves your logged volunteer hours."
+        description="You get a certificate when your chapter president or the organization approves your volunteer hours."
       />
     )
   }
@@ -39,7 +31,7 @@ export function CertificatesGrid({ certificates }: { certificates: Certificate[]
               <Award className="h-5 w-5 text-primary" aria-hidden />
             </span>
             {cert.storage_path ? (
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap justify-end gap-1.5">
                 <Button asChild size="sm" variant="outline">
                   <a
                     href={`/api/certificates/${cert.id}/download?preview=1`}
@@ -59,20 +51,23 @@ export function CertificatesGrid({ certificates }: { certificates: Certificate[]
               </div>
             ) : (
               <Badge variant="outline" className="text-muted-foreground">
-                PDF pending
+                File not ready yet
               </Badge>
             )}
           </div>
           <div className="mt-4 space-y-1">
-            <h3 className="truncate font-serif text-lg font-semibold">{cert.title}</h3>
+            <h3 className="truncate text-lg font-semibold">{cert.title}</h3>
             <p className="text-sm text-muted-foreground">
-              {cert.chapters?.name ?? "Chapter"} · {cert.total_hours}h
+              {cert.chapters?.name ?? "Whole organization"} · {countHours(Number(cert.total_hours))}
             </p>
             <p className="text-xs text-muted-foreground">
-              {formatDateOnly(cert.period_start)} – {formatDateOnly(cert.period_end)}
+              {formatDateOnly(cert.period_start)}
+              {cert.period_end === cert.period_start
+                ? null
+                : ` to ${formatDateOnly(cert.period_end)}`}
             </p>
             <p className="text-xs text-muted-foreground">
-              Issued {DATE_FORMAT.format(new Date(cert.issued_at))}
+              Issued {formatDate(cert.issued_at)}
             </p>
           </div>
         </Card>

@@ -2,233 +2,181 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import {
-  canAssignRole,
-  canRemoveRole,
-  canManageChapters,
-  verifySession,
-} from "@/lib/auth/dal"
+import { invalidForm, type ActionState } from "@/lib/actions/state"
+import { canAssignRole, canManageChapters, canRemoveRole } from "@/lib/auth/permissions"
+import { grantRole, revokeRole } from "@/lib/auth/role-changes"
+import { isChapterRole } from "@/lib/auth/role-rules"
+import { verifySession } from "@/lib/auth/session"
+import { getPortalMembers } from "@/lib/data/members"
+import { sendRoleGrantedEmail } from "@/lib/email/account"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { sendRoleGrantedEmail } from "@/lib/email/lifecycle"
-import { ROLE_LABELS } from "@/types/roles"
 import { getServerClientOrThrow } from "@/lib/supabase/server"
-import { APP_ROLES, CHAPTER_STATUSES, type AppRole } from "@/types/enums"
-
-export type AdminActionState =
-  | { message?: string; success?: boolean; errors?: Record<string, string[] | undefined> }
-  | undefined
+import type { UserRole } from "@/types/database"
+import { APP_ROLES, CHAPTER_STATUSES } from "@/types/enums"
+import { ROLE_LABELS } from "@/types/roles"
+import { routes } from "@/lib/routes"
 
 const chapterSchema = z.object({
-  name: z.string().min(2, "Name is required.").trim(),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Enter the chapter's name.")
+    .max(100, "Keep the name under 100 characters."),
   slug: z
     .string()
-    .min(2, "Slug is required.")
-    .regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, numbers, and hyphens.")
-    .trim(),
-  city: z.string().trim().optional(),
-  state: z.string().trim().max(2).optional(),
-  status: z.enum(CHAPTER_STATUSES),
+    .trim()
+    .min(2, "Enter a short name for web addresses, like rock-hill.")
+    .max(60, "Keep this under 60 characters.")
+    .regex(/^[a-z0-9-]+$/, "Use only lowercase letters, numbers and hyphens."),
+  city: z.string().trim().max(100, "Keep the city under 100 characters."),
+  state: z.string().trim().toUpperCase().max(2, "Use the two-letter state code, like TX."),
+  status: z.enum(CHAPTER_STATUSES, "Choose active or inactive."),
 })
 
 const assignRoleSchema = z.object({
   userId: z.uuid("Select a member."),
-  role: z.enum(APP_ROLES),
-  chapterId: z.string().optional(),
+  role: z.enum(APP_ROLES, "Select a role."),
+  chapterId: z.uuid("Select a chapter.").nullable(),
 })
 
-// Volunteers/performers are corporate-level — their role is org-wide, never
-// tied to a chapter.
-const ORG_ROLES: AppRole[] = [
-  "board_of_director",
-  "program_administrator",
-  "corporate_officer",
-  "volunteer",
-]
-
-const CHAPTER_SCOPED_ROLES: AppRole[] = [
-  "student_parent",
-  "tutor",
-  "chapter_officer",
-  "chapter_president",
-]
-
 export async function upsertChapter(
-  _prev: AdminActionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AdminActionState> {
+): Promise<ActionState> {
   await verifySession()
-  const allowed = await canManageChapters()
-  if (!allowed) {
-    return { message: "You are not authorized to manage chapters." }
+  if (!(await canManageChapters())) {
+    return { message: "Only the board can change chapters." }
   }
 
-  const chapterId = String(formData.get("chapterId") ?? "")
   const validated = chapterSchema.safeParse({
     name: formData.get("name"),
     slug: formData.get("slug"),
-    city: formData.get("city") || undefined,
-    state: formData.get("state") || undefined,
+    city: formData.get("city") ?? "",
+    state: formData.get("state") ?? "",
     status: formData.get("status"),
   })
+  if (!validated.success) return invalidForm(validated.error)
 
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
+  const chapterId = String(formData.get("chapterId") ?? "")
+  const chapter = {
+    ...validated.data,
+    city: validated.data.city || null,
+    state: validated.data.state || null,
   }
 
-  const supabase = await getServerClientOrThrow()
-  const payload = {
-    name: validated.data.name,
-    slug: validated.data.slug,
-    city: validated.data.city ?? null,
-    state: validated.data.state ?? null,
-    status: validated.data.status,
+  const chapters = (await getServerClientOrThrow()).from("chapters")
+  const { data: saved, error } = chapterId
+    ? await chapters.update(chapter).eq("id", chapterId).select("id")
+    : await chapters.insert(chapter).select("id")
+
+  if (error?.code === "23505") {
+    return { errors: { slug: ["Another chapter already uses this. Pick a different one."] } }
+  }
+  if (error || !saved.length) {
+    console.error("upsertChapter", error?.message ?? "no row saved")
+    return { message: "We couldn't save the chapter. Please try again." }
   }
 
-  const { error } = chapterId
-    ? await supabase.from("chapters").update(payload).eq("id", chapterId)
-    : await supabase.from("chapters").insert(payload)
-
-  if (error) {
-    if (error.code === "23505") {
-      return { message: "That slug is already in use — pick another." }
-    }
-    return { message: error.message }
-  }
-
-  revalidatePath("/dashboard/admin/chapters")
-  return {
-    success: true,
-    message: chapterId ? "Chapter updated." : "Chapter created.",
-  }
+  revalidatePath(routes.portal.dashboard, "layout")
+  revalidatePath(routes.chapters)
+  return { success: true, message: chapterId ? "Chapter updated." : "Chapter created." }
 }
 
 export async function assignUserRole(
-  _prev: AdminActionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AdminActionState> {
+): Promise<ActionState> {
   const user = await verifySession()
 
   const validated = assignRoleSchema.safeParse({
     userId: formData.get("userId"),
     role: formData.get("role"),
-    chapterId: formData.get("chapterId") || undefined,
+    chapterId: formData.get("chapterId") || null,
   })
+  if (!validated.success) return invalidForm(validated.error)
 
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
+  const { userId, role, chapterId } = validated.data
+  if (isChapterRole(role) && !chapterId) {
+    return { errors: { chapterId: ["Select a chapter for this role."] } }
+  }
+  if (!isChapterRole(role) && chapterId) {
+    return { message: `${ROLE_LABELS[role]} is an organization-wide role, so it can't have a chapter.` }
+  }
+  if (!(await canAssignRole(role, chapterId))) {
+    return { message: "You can't give out this role." }
   }
 
-  const { role, userId } = validated.data
-  const chapterId = validated.data.chapterId || null
+  const member = (await getPortalMembers()).find((person) => person.userId === userId)
+  if (!member) return { errors: { userId: ["Select a member from the list."] } }
 
-  if (CHAPTER_SCOPED_ROLES.includes(role) && !chapterId) {
-    return { message: "Chapter is required for this role." }
+  const chapter = chapterId && (await findActiveChapter(chapterId))
+  if (chapterId && !chapter) {
+    return { errors: { chapterId: ["That chapter isn't active. Select another one."] } }
   }
 
-  if (ORG_ROLES.includes(role) && chapterId) {
-    return { message: "Organization roles cannot be tied to a chapter." }
+  const granted = await grantRole({ userId, role, chapterId, actorId: user.id })
+  if (granted === "already_held") {
+    return { message: `${member.fullName} already has this role.` }
+  }
+  if (granted === "failed") {
+    return { message: "We couldn't assign the role. Please try again." }
   }
 
-  const allowed = await canAssignRole(role, chapterId)
-  if (!allowed) {
-    return { message: "You are not authorized to assign this role." }
-  }
-
-  const admin = createAdminClient()
-
-  const { error } = await admin.from("user_roles").insert({
-    user_id: userId,
-    chapter_id: chapterId,
-    role,
-    status: "active",
-  })
-
-  if (error) {
-    if (error.code === "23505") {
-      return { message: "This user already has that role for the selected chapter." }
-    }
-    return { message: error.message }
-  }
-
-  await admin.from("audit_logs").insert({
-    actor_user_id: user.id,
-    action: "role_changed",
-    entity_type: "user_role",
-    entity_id: userId,
-    chapter_id: chapterId,
-    summary: `Role ${role} assigned`,
-    metadata: { user_id: userId, role, chapter_id: chapterId, change: "assigned" },
-  })
-
-  const [{ data: memberProfile }, { data: chapterRow }] = await Promise.all([
-    admin.from("profiles").select("full_name, email").eq("id", userId).maybeSingle(),
-    chapterId
-      ? admin.from("chapters").select("name").eq("id", chapterId).maybeSingle()
-      : Promise.resolve({ data: null }),
-  ])
   await sendRoleGrantedEmail({
-    to: memberProfile?.email,
-    fullName: memberProfile?.full_name ?? "there",
+    to: member.email,
+    fullName: member.fullName,
     roleLabel: ROLE_LABELS[role],
-    chapterName: chapterRow?.name,
+    chapterName: chapter ? chapter.name : null,
   })
 
-  revalidatePath("/dashboard/admin/roles")
-  return { success: true, message: "Role assigned successfully." }
+  revalidatePath(routes.portal.dashboard, "layout")
+  return { success: true, message: `${member.fullName} now has the ${ROLE_LABELS[role]} role.` }
+}
+
+async function findActiveChapter(id: string): Promise<{ name: string } | null> {
+  const { data } = await createAdminClient()
+    .from("chapters")
+    .select("name")
+    .match({ id, status: "active" })
+    .maybeSingle()
+  return data
 }
 
 export async function removeUserRole(
-  _prev: AdminActionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AdminActionState> {
+): Promise<ActionState> {
   const user = await verifySession()
 
-  const userRoleId = String(formData.get("userRoleId") ?? "")
-  if (!userRoleId) {
-    return { message: "Missing role assignment." }
-  }
-
-  const supabase = await getServerClientOrThrow()
-  const { data: roleRow, error: fetchError } = await supabase
+  const { data } = await createAdminClient()
     .from("user_roles")
-    .select("id, user_id, chapter_id, role")
-    .eq("id", userRoleId)
+    .select("user_id, role, chapter_id")
+    .eq("id", String(formData.get("userRoleId") ?? ""))
     .maybeSingle()
+  const held = data as Pick<UserRole, "user_id" | "role" | "chapter_id"> | null
 
-  if (fetchError || !roleRow) {
-    return { message: "Role assignment not found or access denied." }
+  if (!held || !(await canRemoveRole(held.role, held.chapter_id))) {
+    return { message: "We couldn't find that role, or it isn't yours to remove." }
+  }
+  // Only the board can remove board roles, so this also keeps the last member on.
+  if (held.role === "board_of_director" && held.user_id === user.id) {
+    return { message: "You can't remove your own board role. Ask another board member." }
   }
 
-  const allowed = await canRemoveRole(roleRow.role as AppRole, roleRow.chapter_id)
-  if (!allowed) {
-    return { message: "You are not authorized to remove this role." }
-  }
-
-  const admin = createAdminClient()
-  const { error } = await admin.from("user_roles").delete().eq("id", userRoleId)
-
-  if (error) {
-    return { message: error.message }
-  }
-
-  await admin.from("audit_logs").insert({
-    actor_user_id: user.id,
-    action: "role_changed",
-    entity_type: "user_role",
-    entity_id: roleRow.user_id,
-    chapter_id: roleRow.chapter_id,
-    summary: `Role ${roleRow.role} removed`,
-    metadata: {
-      user_id: roleRow.user_id,
-      role: roleRow.role,
-      chapter_id: roleRow.chapter_id,
-      change: "removed",
-    },
+  const removed = await revokeRole({
+    userId: held.user_id,
+    role: held.role,
+    chapterId: held.chapter_id,
+    actorId: user.id,
   })
+  if (!removed) return { message: "We couldn't remove the role. Please try again." }
 
-  revalidatePath("/dashboard/admin/roles")
-  revalidatePath("/dashboard/tutors")
-  revalidatePath("/dashboard/volunteers")
-
-  return { success: true, message: "Role removed." }
+  revalidatePath(routes.portal.dashboard, "layout")
+  return {
+    success: true,
+    message:
+      held.role === "tutor"
+        ? "Tutor role removed. Their students need a new tutor, and upcoming lessons were cancelled."
+        : `${ROLE_LABELS[held.role]} role removed.`,
+  }
 }

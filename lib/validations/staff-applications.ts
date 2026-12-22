@@ -1,65 +1,45 @@
 import { z } from "zod"
-import { CORPORATE_POSITIONS, REQUESTABLE_OFFICER_ROLES } from "@/types/enums"
+import { CORPORATE_POSITIONS, OFFICER_POSITIONS } from "@/types/enums"
 
-const sharedFields = {
-  message: z.string().trim().max(2000).optional(),
-}
+const chapterId = z.uuid("Select a chapter.")
+const message = z
+  .string()
+  .trim()
+  .max(2000, "Keep your message under 2,000 characters.")
+  .optional()
 
-export const tutorApplicationSchema = z.object({
-  type: z.literal("tutor"),
-  chapterId: z.uuid({ error: "Please select a chapter." }),
-  ...sharedFields,
-  instrument: z.string().min(1, { error: "Please specify an instrument." }).trim(),
-})
+const instrument = z
+  .string("Enter your main instrument.")
+  .trim()
+  .min(1, "Enter your main instrument.")
+  .max(100, "Keep the instrument under 100 characters.")
 
-// Chapter is validated in the union-level superRefine: chapter positions
-// require one, corporate positions (corporate officer, program admin) reject one.
-export const officerApplicationSchema = z.object({
-  type: z.literal("officer"),
-  chapterId: z.uuid({ error: "Please select a chapter." }).optional(),
-  ...sharedFields,
-  requestedRole: z.enum(REQUESTABLE_OFFICER_ROLES, {
-    error: "Please select a position.",
-  }),
-})
+const officerApplication = z.discriminatedUnion(
+  "requestedRole",
+  [
+    z.object({
+      type: z.literal("officer"),
+      requestedRole: z.enum(OFFICER_POSITIONS),
+      chapterId,
+      message,
+    }),
+    // These serve the whole organization, so they never have a chapter.
+    z.object({
+      type: z.literal("officer"),
+      requestedRole: z.enum(CORPORATE_POSITIONS),
+      chapterId: z.undefined("This position isn't tied to a chapter.").optional(),
+      message,
+    }),
+  ],
+  "Select a position."
+)
 
-export const volunteerApplicationSchema = z.object({
-  type: z.literal("volunteer"),
-  chapterId: z.uuid({ error: "Please select a chapter." }),
-  ...sharedFields,
-})
-
-export const staffApplicationSchema = z
-  .discriminatedUnion("type", [
-    tutorApplicationSchema,
-    officerApplicationSchema,
-    volunteerApplicationSchema,
-  ])
-  .superRefine((data, ctx) => {
-    if (data.type !== "officer") return
-    const corporate = (CORPORATE_POSITIONS as readonly string[]).includes(
-      data.requestedRole
-    )
-    if (corporate && data.chapterId) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["chapterId"],
-        message: "Corporate positions are not tied to a chapter.",
-      })
-    }
-    if (!corporate && !data.chapterId) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["chapterId"],
-        message: "Please select a chapter.",
-      })
-    }
-  })
-
-export type StaffApplicationFormState =
-  | {
-      errors?: Record<string, string[] | undefined>
-      message?: string
-      success?: boolean
-    }
-  | undefined
+export const staffApplicationSchema = z.discriminatedUnion(
+  "type",
+  [
+    z.object({ type: z.literal("tutor"), chapterId, instrument, message }),
+    z.object({ type: z.literal("volunteer"), chapterId, message }),
+    officerApplication,
+  ],
+  "Select a position."
+)

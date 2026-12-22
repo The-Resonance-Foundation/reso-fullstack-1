@@ -6,12 +6,12 @@ import {
 } from "@/components/portal/tutor-assignments-panel"
 import { PageHeader } from "@/components/portal/page-header"
 import { Card, CardContent } from "@/components/ui/card"
-import { canReviewApplicants } from "@/lib/auth/dal"
+import { canReviewApplicants } from "@/lib/auth/permissions"
 import {
   getActiveStudentsForReviewer,
   getTutorAssignmentsForReviewer,
   getTutorsForAssignment,
-} from "@/lib/data/phase23"
+} from "@/lib/data/tutoring"
 
 export const metadata: Metadata = {
   title: "Tutor assignments",
@@ -35,7 +35,7 @@ export default async function TutorAssignmentsPage() {
       <PageHeader
         title="Tutor assignments"
         description="Connect tutors with the students they will teach."
-        actions={<AssignTutorDialog students={students} tutors={tutors} />}
+        actions={<AssignTutorDialog students={students} tutors={tutors} assignments={assignments} />}
       />
 
       <Card className="animate-fade-up">

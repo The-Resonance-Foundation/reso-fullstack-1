@@ -1,152 +1,110 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { getProfile, verifySession } from "@/lib/auth/dal"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
+import { invalidForm, type ActionState } from "@/lib/actions/state"
+import { roleForApplicant } from "@/lib/auth/applicant-roles"
+import { canAssignRole, isBoardAppointment, type HeldRole } from "@/lib/auth/role-rules"
+import { getProfile, verifySession } from "@/lib/auth/session"
+import { getActiveChapters } from "@/lib/data/chapters"
+import { getProfilesById } from "@/lib/data/profiles"
+import { sendNewApplicationAlertEmails } from "@/lib/email/applicants"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { sendNewApplicationAlertEmails } from "@/lib/email/lifecycle"
-import {
-  staffApplicationSchema,
-  type StaffApplicationFormState,
-} from "@/lib/validations/staff-applications"
-import type { ApplicantType, AppRole } from "@/types/enums"
+import { staffApplicationSchema } from "@/lib/validations/staff-applications"
+import { CHAPTER_OFFICER_ROLES, ORG_ADMIN_ROLES, type AppRole } from "@/types/enums"
 import { ROLE_LABELS } from "@/types/roles"
-
-/** Positions only the board can grant — their applications alert the board. */
-const BOARD_ONLY_POSITIONS: AppRole[] = ["chapter_president", "corporate_officer"]
+import { routes } from "@/lib/routes"
 
 export async function submitStaffApplication(
-  _prev: StaffApplicationFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<StaffApplicationFormState> {
-  const type = String(formData.get("type") ?? "") as ApplicantType
-
-  const raw = {
-    type,
-    chapterId: formData.get("chapterId") || undefined,
-    message: formData.get("message") || undefined,
-    instrument:
-      type === "tutor" ? formData.get("instrument") : undefined,
-    requestedRole:
-      type === "officer" ? formData.get("requestedRole") : undefined,
-  }
-
-  const validated = staffApplicationSchema.safeParse(raw)
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
-  }
-
+): Promise<ActionState> {
   const user = await verifySession()
-  const profile = await getProfile()
-  const supabase = await getServerClientOrThrow()
 
-  const requestedRole =
-    validated.data.type === "officer" ? validated.data.requestedRole : null
-  const positionLabel = requestedRole
-    ? ROLE_LABELS[requestedRole]
-    : validated.data.type
+  const validated = staffApplicationSchema.safeParse({
+    type: formData.get("type"),
+    requestedRole: formData.get("requestedRole") || undefined,
+    chapterId: formData.get("chapterId") || undefined,
+    instrument: formData.get("instrument") || undefined,
+    message: formData.get("message") || undefined,
+  })
+  if (!validated.success) return invalidForm(validated.error)
 
-  let duplicateQuery = supabase
+  const application = validated.data
+  const chapter = (await getActiveChapters()).find(({ id }) => id === application.chapterId)
+  if (application.chapterId && !chapter) {
+    return { errors: { chapterId: ["That chapter isn't active. Select another one."] } }
+  }
+
+  const admin = createAdminClient()
+  const { data: open } = await admin
     .from("applicants")
     .select("id")
-    .eq("converted_user_id", user.id)
-    .eq("type", validated.data.type)
-    .eq("stage", "applied")
-  if (requestedRole) {
-    duplicateQuery = duplicateQuery.eq("requested_role", requestedRole)
+    .match({ converted_user_id: user.id, type: application.type })
+    .in("stage", ["interested", "applied"])
+    .limit(1)
+  const alreadyWaiting = {
+    message: `You already have ${application.type === "officer" ? "an" : "a"} ${application.type} application waiting. We'll email you once it's reviewed.`,
   }
-  const { data: existing } = await duplicateQuery.maybeSingle()
+  if (open?.length) return alreadyWaiting
 
-  if (existing) {
-    return {
-      message: `You already have a pending ${positionLabel.toLowerCase()} application.`,
-    }
-  }
-
-  const chapterId = validated.data.chapterId ?? null
-
-  const payload = {
-    type: validated.data.type,
-    chapter_id: chapterId,
+  const profile = await getProfile()
+  const requestedRole = application.type === "officer" ? application.requestedRole : null
+  const applicant = {
+    type: application.type,
+    requested_role: requestedRole,
+    chapter_id: application.chapterId ?? null,
     full_name: profile?.full_name ?? user.email ?? "Applicant",
     email: user.email ?? "",
     phone: profile?.phone ?? null,
-    message: validated.data.message ?? null,
-    instrument:
-      validated.data.type === "tutor" ? validated.data.instrument : null,
-    requested_role: requestedRole,
-    stage: "applied" as const,
+    instrument: application.type === "tutor" ? application.instrument : null,
+    message: application.message ?? null,
+    stage: "applied",
     converted_user_id: user.id,
   }
-
-  const { error } = await supabase.from("applicants").insert(payload)
-
+  const { error } = await admin.from("applicants").insert(applicant)
+  // Sent twice at once: the database keeps one open application of each type.
+  if (error?.code === "23505") return alreadyWaiting
   if (error) {
-    return { message: error.message }
+    console.error("submitStaffApplication", error.message)
+    return { message: "We couldn't send your application. Please try again." }
   }
 
-  // Alert the people with the authority to grant the position: the board for
-  // president and corporate officer requests, board plus program admins for
-  // program administrator requests, and the chapter's leadership plus program
-  // admins for everything chapter-scoped.
-  const boardOnly = requestedRole
-    ? BOARD_ONLY_POSITIONS.includes(requestedRole)
-    : false
-  try {
-    const admin = createAdminClient()
-    const reviewerRoleNames = boardOnly
-      ? ["board_of_director"]
-      : chapterId === null
-        ? ["board_of_director", "program_administrator"]
-        : ["chapter_president", "chapter_officer", "program_administrator"]
-    const [{ data: reviewerRoles }, { data: chapterRow }] = await Promise.all([
-      admin
-        .from("user_roles")
-        .select("user_id, role, chapter_id")
-        .eq("status", "active")
-        .in("role", reviewerRoleNames),
-      chapterId
-        ? admin.from("chapters").select("name").eq("id", chapterId).maybeSingle()
-        : Promise.resolve({ data: null }),
-    ])
-    const reviewerIds = [
-      ...new Set(
-        (reviewerRoles ?? [])
-          .filter(
-            (r) =>
-              !["chapter_president", "chapter_officer"].includes(r.role) ||
-              r.chapter_id === chapterId
-          )
-          .map((r) => r.user_id)
-      ),
-    ].filter((id) => id !== user.id)
-    if (reviewerIds.length) {
-      const { data: reviewerProfiles } = await admin
-        .from("profiles")
-        .select("email")
-        .in("id", reviewerIds)
-      await sendNewApplicationAlertEmails({
-        reviewerEmails: (reviewerProfiles ?? []).map((p) => p.email),
-        applicantName: payload.full_name,
-        applicantType: payload.type,
-        positionLabel,
-        chapterName: chapterRow?.name,
-      })
-    }
-  } catch (alertError) {
-    console.error("new-application reviewer alert", alertError)
-  }
+  const role = roleForApplicant(applicant)!
+  await sendNewApplicationAlertEmails({
+    reviewerEmails: await reviewerEmailsFor(role, applicant.chapter_id, user.id),
+    applicantName: applicant.full_name,
+    applicantType: applicant.type,
+    positionLabel: ROLE_LABELS[role],
+    chapterName: chapter?.name,
+  })
 
-  revalidatePath("/dashboard")
-  revalidatePath("/dashboard/applications")
-  revalidatePath("/dashboard/applicants")
+  revalidatePath(routes.portal.dashboard, "layout")
+  return { success: true, message: `Application sent. ${whoReviews(role, applicant.chapter_id)}` }
+}
 
-  return {
-    success: true,
-    message: boardOnly
-      ? "Application submitted. The board of directors will review it."
-      : chapterId === null
-        ? "Application submitted. Program administrators will review it soon."
-        : "Application submitted. Chapter officers will review it soon.",
-  }
+function whoReviews(role: AppRole, chapterId: string | null) {
+  if (isBoardAppointment(role)) return "The board of directors will review it."
+  return chapterId
+    ? "Your chapter's officers will review it soon."
+    : "Program administrators will review it soon."
+}
+
+/** Everyone who could accept this application, other than the applicant. */
+async function reviewerEmailsFor(role: AppRole, chapterId: string | null, applicantId: string) {
+  const { data } = await createAdminClient()
+    .from("user_roles")
+    .select("user_id, role, chapter_id")
+    .eq("status", "active")
+    .in("role", [...ORG_ADMIN_ROLES, ...CHAPTER_OFFICER_ROLES])
+  const holders = (data ?? []) as (HeldRole & { user_id: string })[]
+
+  // The board can accept anything, but chapters handle their own applications.
+  const boardIsNeeded = !chapterId || isBoardAppointment(role)
+  const reviewerIds = holders
+    .filter((held) => boardIsNeeded || held.role !== "board_of_director")
+    .filter((held) => held.user_id !== applicantId && canAssignRole([held], role, chapterId))
+    .map((held) => held.user_id)
+
+  const reviewers = await getProfilesById(reviewerIds)
+  return [...reviewers.values()].map((reviewer) => reviewer.email)
 }

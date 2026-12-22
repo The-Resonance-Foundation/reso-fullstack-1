@@ -10,7 +10,7 @@ export default function DashboardNotFound() {
         <Compass className="h-7 w-7 text-muted-foreground" aria-hidden />
       </span>
       <div className="space-y-1.5">
-        <h2 className="font-serif text-xl font-bold">Page not found</h2>
+        <h1 className="text-xl font-bold">Page not found</h1>
         <p className="text-sm text-muted-foreground">
           This page doesn&apos;t exist or you may not have access to it.
         </p>

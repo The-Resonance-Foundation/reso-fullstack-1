@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Resonance Foundation — Technical Framework (v2)
 
-**Full rebuild** of the marketing site into a chapter-scoped nonprofit platform. Reuse copy/images from `oldcontent/`. Discord stays for internal officer/tutor coordination; in-app messaging is parent/student ↔ tutor ↔ chapter only.
+**Full rebuild** of the marketing site into a chapter-scoped nonprofit platform. Site copy lives in `content/`, images in `public/images/`. Discord stays for internal officer/tutor coordination; in-app messaging is parent/student ↔ tutor ↔ chapter only.
 
 ## Stack
 

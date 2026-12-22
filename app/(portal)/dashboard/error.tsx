@@ -23,13 +23,13 @@ export default function DashboardError({
         <AlertTriangle className="h-7 w-7 text-destructive" aria-hidden />
       </span>
       <div className="space-y-1.5">
-        <h2 className="font-serif text-xl font-bold">Something went wrong</h2>
+        <h2 className="text-xl font-bold">Something went wrong</h2>
         <p className="text-sm text-muted-foreground">
-          We hit an unexpected error loading this page. Your data is safe —
-          try again, or head back to your dashboard.
+          This page didn&apos;t load. Nothing you saved was lost. Try again, or go back to your
+          dashboard.
         </p>
         {error.digest ? (
-          <p className="text-xs text-muted-foreground/60">
+          <p className="text-xs text-muted-foreground">
             Reference: {error.digest}
           </p>
         ) : null}

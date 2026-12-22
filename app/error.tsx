@@ -29,8 +29,8 @@ export default function RootError({
         alignItems: "center",
         justifyContent: "center",
         padding: "24px",
-        background: "#FDFCF9",
-        color: "#33384E",
+        background: "#FAFAFD",
+        color: "#3F3436",
         fontFamily: "var(--font-inter), system-ui, sans-serif",
         textAlign: "center",
       }}
@@ -42,7 +42,7 @@ export default function RootError({
             fontWeight: 600,
             letterSpacing: "0.3em",
             textTransform: "uppercase",
-            color: "#2A397B",
+            color: "#2E3A68",
             marginBottom: 14,
           }}
         >
@@ -52,7 +52,7 @@ export default function RootError({
           style={{
             fontSize: 28,
             fontWeight: 700,
-            color: "#2A397B",
+            color: "#2E3A68",
             margin: "0 0 12px",
             lineHeight: 1.2,
           }}
@@ -63,7 +63,7 @@ export default function RootError({
           Sorry about that. If this page has been open for a while, we probably
           just shipped an update, and a quick refresh fixes it.
         </p>
-        <p style={{ margin: "0 0 24px", fontSize: 13, color: "#6E7387" }}>
+        <p style={{ margin: "0 0 24px", fontSize: 13, color: "#665B5E" }}>
           If it keeps happening, email administrator@theresonancefoundation.org
           and we will take a look.
         </p>
@@ -71,8 +71,8 @@ export default function RootError({
           <button
             onClick={() => window.location.reload()}
             style={{
-              background: "#2A397B",
-              color: "#FDFCF9",
+              background: "#2E3A68",
+              color: "#FAFAFD",
               border: "none",
               borderRadius: 8,
               padding: "10px 22px",
@@ -87,8 +87,8 @@ export default function RootError({
             onClick={() => reset()}
             style={{
               background: "transparent",
-              color: "#2A397B",
-              border: "1px solid #2A397B",
+              color: "#2E3A68",
+              border: "1px solid #2E3A68",
               borderRadius: 8,
               padding: "10px 22px",
               fontSize: 14,

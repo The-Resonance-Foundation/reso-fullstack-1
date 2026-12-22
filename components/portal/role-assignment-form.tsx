@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { useActionState } from "react"
-import { toast } from "sonner"
 import { UserPlus } from "lucide-react"
-import { assignUserRole, type AdminActionState } from "@/app/actions/admin"
+import { assignUserRole } from "@/app/actions/admin"
+import { FormFieldError } from "@/components/forms/form-field-error"
+import { useFormAction } from "@/components/forms/use-form-action"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,48 +22,37 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { FormFieldError } from "@/components/forms/form-field-error"
 import { Label } from "@/components/ui/label"
+import { PeoplePicker, type PickerPerson } from "@/components/ui/people-picker"
 import { Spinner } from "@/components/ui/spinner"
+import { canAssignRole, isAdmin, isChapterRole, type HeldRole } from "@/lib/auth/role-rules"
 import type { Chapter } from "@/types/database"
-import type { PortalMember } from "@/lib/auth/dal"
+import type { PortalMember } from "@/lib/data/members"
 import { APP_ROLES, type AppRole } from "@/types/enums"
 import { ROLE_LABELS } from "@/types/roles"
 
-/** Who is doing the assigning — drives which roles the form offers. */
-export type AssignerScope = "board" | "org_admin" | "chapter"
+/** Chapter leaders don't see roles held elsewhere, so don't claim there are none. */
+export const noRoleLabel = (viewerRoles: HeldRole[]) =>
+  isAdmin(viewerRoles) ? "No role yet" : "No role in your chapter"
 
-function assignableRolesFor(scope: AssignerScope): AppRole[] {
-  if (scope === "board") return [...APP_ROLES]
-  if (scope === "org_admin") {
-    // Program administrators may grant anything except presidencies,
-    // corporate officerships, and board seats — those are board-only
-    // appointments.
-    return APP_ROLES.filter(
-      (role) =>
-        !["chapter_president", "corporate_officer", "board_of_director"].includes(role)
-    )
-  }
-  // Chapter leadership: chapter-scoped, non-presidential roles only.
-  return ["student_parent", "tutor", "chapter_officer"]
+/** People without a role come first: they are usually who you're here for. */
+function toPeople(members: PortalMember[], viewerRoles: HeldRole[]): PickerPerson[] {
+  const rank = ({ currentRoles: [role] }: PortalMember) => (role ? APP_ROLES.indexOf(role) : -1)
+  return members
+    .toSorted((a, b) => rank(a) - rank(b) || a.fullName.localeCompare(b.fullName))
+    .map(({ userId, fullName, email, currentRoles: [role] }) => ({
+      id: userId,
+      name: fullName,
+      detail: email,
+      group: role ? ROLE_LABELS[role] : noRoleLabel(viewerRoles),
+    }))
 }
-
-/**
- * Roles that require a chapter to be selected. Mirrors CHAPTER_SCOPED_ROLES in
- * app/actions/admin.ts — kept in sync manually since a "use server" module can
- * only export async functions. Volunteers are corporate-level (no chapter).
- */
-const CHAPTER_SCOPED_ROLES: AppRole[] = [
-  "student_parent",
-  "tutor",
-  "chapter_officer",
-  "chapter_president",
-]
 
 type AssignRoleDialogProps = {
   chapters: Chapter[]
   members: PortalMember[]
-  scope: AssignerScope
+  /** Decides which roles the form offers. */
+  viewerRoles: HeldRole[]
   /** Render a custom trigger (e.g. for an empty-state CTA). Defaults to a primary button. */
   trigger?: React.ReactNode
 }
@@ -71,35 +60,37 @@ type AssignRoleDialogProps = {
 export function AssignRoleDialog({
   chapters,
   members,
-  scope,
+  viewerRoles,
   trigger,
 }: AssignRoleDialogProps) {
   const [open, setOpen] = useState(false)
+  const [userId, setUserId] = useState("")
   const [role, setRole] = useState<AppRole | "">("")
-  const assignableRoles = assignableRolesFor(scope)
-  const needsChapter = role !== "" && CHAPTER_SCOPED_ROLES.includes(role)
-
-  const [state, formAction, pending] = useActionState(
-    async (prev: AdminActionState, formData: FormData) => {
-      const result = await assignUserRole(prev, formData)
-      if (result?.success) {
-        toast.success(result.message ?? "Role assigned.")
-        setOpen(false)
-        setRole("")
-      } else if (result?.message) {
-        toast.error(result.message)
-      }
-      return result
-    },
-    undefined
+  const assignableRoles = APP_ROLES.filter((option) =>
+    isChapterRole(option)
+      ? chapters.some((chapter) => canAssignRole(viewerRoles, option, chapter.id))
+      : canAssignRole(viewerRoles, option, null)
   )
+  const needsChapter = role !== "" && isChapterRole(role)
+
+  function clear() {
+    setUserId("")
+    setRole("")
+  }
+
+  const { state, pending, onSubmit } = useFormAction(assignUserRole, {
+    onSuccess: () => {
+      setOpen(false)
+      clear()
+    },
+  })
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) setRole("")
+        if (!next) clear()
       }}
     >
       <DialogTrigger asChild>
@@ -114,26 +105,20 @@ export function AssignRoleDialog({
         <DialogHeader>
           <DialogTitle>Assign a role</DialogTitle>
           <DialogDescription>
-            Grant a member a chapter or organization-wide role.
+            Choose a person, then the role they should have.
           </DialogDescription>
         </DialogHeader>
 
-        <form action={formAction} className="space-y-4">
+        <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="userId">Member</Label>
-            <Select name="userId" required disabled={members.length === 0}>
-              <SelectTrigger id="userId">
-                <SelectValue placeholder="Select member" />
-              </SelectTrigger>
-              <SelectContent>
-                {members.map((member) => (
-                  <SelectItem key={member.userId} value={member.userId}>
-                    {member.fullName}
-                    {member.email ? ` (${member.email})` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <PeoplePicker
+              label="Person"
+              name="userId"
+              placeholder="Search by name or email"
+              people={toPeople(members, viewerRoles)}
+              value={userId}
+              onChange={setUserId}
+            />
             <FormFieldError errors={state?.errors?.userId} />
           </div>
 
@@ -179,7 +164,7 @@ export function AssignRoleDialog({
           ) : null}
 
           <DialogFooter>
-            <Button type="submit" disabled={pending || members.length === 0}>
+            <Button type="submit" disabled={pending || !userId || !role}>
               {pending ? <Spinner size="sm" /> : null}
               {pending ? "Assigning..." : "Assign role"}
             </Button>

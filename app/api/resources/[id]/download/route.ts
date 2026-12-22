@@ -1,47 +1,43 @@
-import { redirect } from "next/navigation"
 import { NextResponse } from "next/server"
-import { verifySession } from "@/lib/auth/dal"
+import { verifySession } from "@/lib/auth/session"
+import { downloadName, isChapterFile } from "@/lib/resources/files"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getServerClientOrThrow } from "@/lib/supabase/server"
 
-const SIGNED_URL_TTL_SECONDS = 60
+const LINK_SECONDS = 60
+const HEADERS = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+}
 
-export async function GET(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  const { id } = await context.params
-  // Default is an inline preview; ?download=1 forces a file download.
-  const forceDownload = new URL(request.url).searchParams.get("download") === "1"
+const notFound = () =>
+  NextResponse.json({ error: "File not found." }, { status: 404, headers: HEADERS })
+
+/** Sends a member to a one-minute download link for a file they may see. */
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
   await verifySession()
 
-  // User-scoped client — RLS decides whether this resource row is visible to
-  // the caller at all. Not visible (or doesn't exist) reads as 404 either way.
+  // Read with the member's own access: finding the row is the permission check.
   const supabase = await getServerClientOrThrow()
   const { data: resource } = await supabase
     .from("resources")
-    .select("storage_path")
+    .select("title, storage_path, chapter_id")
     .eq("id", id)
     .maybeSingle()
-
-  if (!resource?.storage_path) {
-    return NextResponse.json({ error: "Resource not found." }, { status: 404 })
+  if (!resource?.storage_path || !isChapterFile(resource.storage_path, resource.chapter_id)) {
+    return notFound()
   }
 
-  // Signing the URL requires the service-role client — the 'resources' bucket
-  // has no public read policy, only the RLS-gated SELECT check above.
-  const admin = createAdminClient()
-  const { data, error } = await admin.storage
-    .from("resources")
-    .createSignedUrl(
-      resource.storage_path,
-      SIGNED_URL_TTL_SECONDS,
-      forceDownload ? { download: true } : undefined
-    )
-
-  if (error || !data?.signedUrl) {
-    return NextResponse.json({ error: "File not found." }, { status: 404 })
+  // A download name makes storage send the file as an attachment.
+  const { data, error } = await createAdminClient()
+    .storage.from("resources")
+    .createSignedUrl(resource.storage_path, LINK_SECONDS, {
+      download: downloadName(resource.title, resource.storage_path),
+    })
+  if (error) {
+    console.error("resource download", error.message)
+    return notFound()
   }
-
-  redirect(data.signedUrl)
+  return NextResponse.redirect(data.signedUrl, { status: 302, headers: HEADERS })
 }

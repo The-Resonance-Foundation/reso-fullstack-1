@@ -1,27 +1,21 @@
 import { z } from "zod"
-import { SKILL_LEVELS, V1_REQUIRED_CONSENTS } from "@/types/enums"
+import { splitStudentName } from "@/lib/students/name"
+import { SKILL_LEVELS } from "@/types/enums"
 
 export const addStudentSchema = z.object({
   studentName: z
-    .string()
-    .min(2, { error: "Student name must be at least 2 characters." })
-    .trim(),
-  chapterId: z.uuid({ error: "Please select a chapter." }),
-  instrument: z.string().min(1, { error: "Please specify an instrument." }).trim(),
-  skillLevel: z.enum(SKILL_LEVELS).optional(),
-  consentsAccepted: z
-    .string()
-    .refine((value) => value === "on", {
-      error: "You must accept the required policies and consents.",
+    .string("Enter your student's first and last name.")
+    .trim()
+    .max(100, "Keep the name under 100 characters.")
+    .refine((name) => splitStudentName(name).last_name !== "", {
+      error: "Enter your student's first and last name.",
     }),
+  chapterId: z.uuid("Select a chapter."),
+  instrument: z
+    .string("Enter an instrument.")
+    .trim()
+    .min(1, "Enter an instrument.")
+    .max(100, "Keep the instrument under 100 characters."),
+  skillLevel: z.enum(SKILL_LEVELS, "Select a skill level.").optional(),
+  consentsAccepted: z.literal("on", "Accept the policies and consents to continue."),
 })
-
-export type AddStudentFormState =
-  | {
-      errors?: Record<string, string[] | undefined>
-      message?: string
-      success?: boolean
-    }
-  | undefined
-
-export const REQUIRED_CONSENT_COUNT = V1_REQUIRED_CONSENTS.length

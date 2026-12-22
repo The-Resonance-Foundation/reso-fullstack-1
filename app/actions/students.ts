@@ -1,17 +1,23 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { getUserRoles, isParentAccount, verifySession } from "@/lib/auth/dal"
-import { parentMayEnrollInChapter } from "@/lib/auth/signup-utils"
-import { addStudentSchema, type AddStudentFormState } from "@/lib/validations/students"
+import { invalidForm, type ActionState } from "@/lib/actions/state"
+import { verifySession } from "@/lib/auth/session"
+import { getParentChapterOptions } from "@/lib/data/families"
 import { splitStudentName } from "@/lib/students/name"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { addStudentSchema } from "@/lib/validations/students"
 import { V1_REQUIRED_CONSENTS } from "@/types/enums"
+import { routes } from "@/lib/routes"
+
+const COULD_NOT_ADD = "We couldn't add your student. Please try again."
 
 export async function addStudent(
-  _prev: AddStudentFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AddStudentFormState> {
+): Promise<ActionState> {
+  const parent = await verifySession()
+
   const validated = addStudentSchema.safeParse({
     studentName: formData.get("studentName"),
     chapterId: formData.get("chapterId"),
@@ -19,69 +25,48 @@ export async function addStudent(
     skillLevel: formData.get("skillLevel") || undefined,
     consentsAccepted: formData.get("consentsAccepted"),
   })
+  if (!validated.success) return invalidForm(validated.error)
 
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
+  const { studentName, chapterId, instrument, skillLevel } = validated.data
+  const chapters = await getParentChapterOptions()
+  if (!chapters.some((chapter) => chapter.id === chapterId)) {
+    return { message: "You can only add students in a chapter your parent account belongs to." }
   }
 
-  const user = await verifySession()
-
-  const isParent = await isParentAccount()
-  if (!isParent) {
-    return { message: "Only parent accounts can add students." }
-  }
-
-  const roles = await getUserRoles()
-  const parentChapterIds = roles
-    .filter((role) => role.role === "student_parent")
-    .map((role) => role.chapter_id)
-
-  if (!parentMayEnrollInChapter(validated.data.chapterId, parentChapterIds)) {
-    return { message: "You can only add students for your assigned chapter." }
-  }
-
-  const supabase = await getServerClientOrThrow()
-  const { first_name, last_name } = splitStudentName(validated.data.studentName)
-
-  const { data: student, error } = await supabase
+  const admin = createAdminClient()
+  const { data: student, error } = await admin
     .from("students")
     .insert({
-      parent_user_id: user.id,
-      chapter_id: validated.data.chapterId,
-      first_name,
-      last_name,
-      instrument: validated.data.instrument,
-      skill_level: validated.data.skillLevel ?? null,
+      ...splitStudentName(studentName),
+      parent_user_id: parent.id,
+      chapter_id: chapterId,
+      instrument,
+      skill_level: skillLevel ?? null,
       status: "pending",
     })
     .select("id")
     .single()
-
-  if (error || !student) {
-    return { message: error?.message ?? "Could not add student." }
+  if (error) {
+    console.error("addStudent", error.message)
+    return { message: COULD_NOT_ADD }
   }
 
-  const consentRows = V1_REQUIRED_CONSENTS.map((consent_type) => ({
-    student_id: student.id,
-    consent_type,
-    signed_by_user_id: user.id,
-  }))
-
-  const { error: consentError } = await supabase
-    .from("guardian_consents")
-    .insert(consentRows)
-
+  const { error: consentError } = await admin.from("guardian_consents").insert(
+    V1_REQUIRED_CONSENTS.map((consent_type) => ({
+      student_id: student.id,
+      consent_type,
+      signed_by_user_id: parent.id,
+    }))
+  )
   if (consentError) {
-    await supabase.from("students").delete().eq("id", student.id)
-    return { message: consentError.message }
+    console.error("addStudent consents", consentError.message)
+    await admin.from("students").delete().eq("id", student.id)
+    return { message: COULD_NOT_ADD }
   }
 
-  revalidatePath("/dashboard/students")
-  revalidatePath("/dashboard/admin/families")
-  revalidatePath("/dashboard")
-
+  revalidatePath(routes.portal.dashboard, "layout")
   return {
     success: true,
-    message: `${validated.data.studentName} has been submitted for chapter review.`,
+    message: `We sent ${studentName}'s enrollment to your chapter for review.`,
   }
 }

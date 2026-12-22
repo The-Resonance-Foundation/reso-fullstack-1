@@ -1,31 +1,30 @@
 "use server"
 
+import type { ActionState } from "@/lib/actions/state"
 import { verifyCaptchaToken } from "@/lib/auth/verify-captcha"
 import { siteConfig } from "@/lib/config/site"
-import { sendEmail } from "@/lib/email/applicant-rejection"
+import { sendEmail } from "@/lib/email/send"
 import { buildSiteForm } from "@/lib/site-forms"
-
-export type SiteFormState = { ok: boolean; message: string } | undefined
 
 /** Emails a public form (contact, chapter, camp, newsletter) to the team inbox. */
 export async function sendSiteForm(
-  _prev: SiteFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<SiteFormState> {
+): Promise<ActionState> {
   const built = buildSiteForm(formData)
-  if ("error" in built) return { ok: false, message: built.error }
+  if ("error" in built) return { success: false, message: built.error }
 
   if (!(await verifyCaptchaToken(String(formData.get("captchaToken") ?? "")))) {
-    return { ok: false, message: "The spam check did not finish. Please try again." }
+    return { success: false, message: "The spam check did not finish. Please try again." }
   }
 
   const { address } = siteConfig.links.email
   try {
     const result = await sendEmail({ to: address, ...built, mirrorToPersonal: false })
-    if (result.sent) return { ok: true, message: "" }
+    if (result.sent) return { success: true, message: "" }
     console.error("sendSiteForm", result.reason)
   } catch (error) {
     console.error("sendSiteForm", error)
   }
-  return { ok: false, message: `We could not send that. Please email ${address} instead.` }
+  return { success: false, message: `We could not send that. Please email ${address} instead.` }
 }

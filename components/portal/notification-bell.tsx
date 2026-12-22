@@ -4,11 +4,13 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { motion } from "motion/react"
 import { Bell, CheckCheck, Inbox } from "lucide-react"
+import { toast } from "sonner"
 import { markAllNotificationsRead, markNotificationRead } from "@/app/actions/notifications"
+import { useLiveRows } from "@/components/portal/use-live-rows"
+import { TimeAgo } from "@/components/time-ago"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { cn, timeAgo } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import type { Notification } from "@/types/database"
 
 type NotificationBellProps = {
@@ -21,23 +23,21 @@ export function NotificationBell({ notifications, unreadCount }: NotificationBel
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
 
-  function handleMarkRead(id: string, linkPath: string | null, alreadyRead: boolean) {
+  // Brings in the new notification, and the message list if that is open.
+  useLiveRows<Notification>({ table: "notifications", onInsert: () => router.refresh() })
+
+  function handleOpen({ id, link_path, read_at }: Notification) {
+    setOpen(false)
     startTransition(async () => {
-      if (!alreadyRead) {
-        const formData = new FormData()
-        formData.set("id", id)
-        await markNotificationRead(undefined, formData)
-      }
-      setOpen(false)
-      router.refresh()
-      if (linkPath) router.push(linkPath)
+      if (!read_at) await markNotificationRead(id)
+      if (link_path) router.push(link_path)
     })
   }
 
   function handleMarkAllRead() {
     startTransition(async () => {
-      await markAllNotificationsRead()
-      router.refresh()
+      const result = await markAllNotificationsRead()
+      if (result?.message) toast.error(result.message)
     })
   }
 
@@ -49,7 +49,7 @@ export function NotificationBell({ notifications, unreadCount }: NotificationBel
           size="icon"
           aria-label={
             unreadCount > 0
-              ? `Notifications — ${unreadCount} unread`
+              ? `Notifications, ${unreadCount} unread`
               : "Notifications"
           }
           className="relative"
@@ -60,14 +60,14 @@ export function NotificationBell({ notifications, unreadCount }: NotificationBel
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", stiffness: 500, damping: 20 }}
-              className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+              className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground"
             >
               {unreadCount > 9 ? "9+" : unreadCount}
             </motion.span>
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} className="w-96 max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent align="end" sideOffset={8} collisionPadding={16} className="w-96 max-w-[calc(100vw-2rem)] p-0">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <p className="text-sm font-semibold">Notifications</p>
           {unreadCount > 0 ? (
@@ -85,7 +85,7 @@ export function NotificationBell({ notifications, unreadCount }: NotificationBel
           ) : null}
         </div>
         {notifications.length ? (
-          <ScrollArea className="h-[min(24rem,60vh)]">
+          <div className="max-h-[min(24rem,60vh)] overflow-y-auto overscroll-contain">
             <ul className="p-1.5">
               {notifications.map((n, index) => (
                 <motion.li
@@ -100,7 +100,7 @@ export function NotificationBell({ notifications, unreadCount }: NotificationBel
                       "flex w-full items-start gap-3 rounded-lg px-2.5 py-2.5 text-left text-sm transition-colors hover:bg-muted",
                       pending && "pointer-events-none opacity-60"
                     )}
-                    onClick={() => handleMarkRead(n.id, n.link_path, Boolean(n.read_at))}
+                    onClick={() => handleOpen(n)}
                   >
                     <span
                       aria-hidden
@@ -123,15 +123,15 @@ export function NotificationBell({ notifications, unreadCount }: NotificationBel
                           {n.body}
                         </span>
                       ) : null}
-                      <span className="mt-1 block text-[11px] text-muted-foreground/70">
-                        {timeAgo(n.created_at)}
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        <TimeAgo at={n.created_at} />
                       </span>
                     </span>
                   </button>
                 </motion.li>
               ))}
             </ul>
-          </ScrollArea>
+          </div>
         ) : (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">

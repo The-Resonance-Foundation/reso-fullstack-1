@@ -12,9 +12,9 @@ import {
   type RowSelectionState,
   type SortingState,
 } from "@tanstack/react-table"
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import {
   Table,
   TableBody,
@@ -34,8 +34,8 @@ type DataTableProps<TData, TValue> = {
   pageSize?: number
   /** What to render when there are no rows at all. */
   emptyState?: React.ReactNode
-  /** Enable checkbox row selection; receives selected rows on change. */
-  onSelectionChange?: (rows: TData[]) => void
+  /** Stable row id. Without it, selection follows row position. */
+  getRowId?: (row: TData) => string
   /** Controlled row-selection state (optional, for bulk-action flows). */
   rowSelection?: RowSelectionState
   onRowSelectionChange?: (state: RowSelectionState) => void
@@ -44,12 +44,20 @@ type DataTableProps<TData, TValue> = {
   className?: string
 }
 
+/** The column's name, shown beside its value on phones. */
+function PhoneLabel({ header }: { header: unknown }) {
+  if (typeof header !== "string" || !header) return null
+  return <span className="shrink-0 text-xs text-muted-foreground md:hidden">{header}</span>
+}
+
+/** A table that turns into one card per row on phones, so its buttons stay in reach. */
 export function DataTable<TData, TValue>({
   columns,
   data,
   searchPlaceholder,
   pageSize = 10,
   emptyState,
+  getRowId,
   rowSelection: controlledSelection,
   onRowSelectionChange,
   toolbar,
@@ -65,6 +73,7 @@ export function DataTable<TData, TValue>({
   const table = useReactTable({
     data,
     columns,
+    getRowId,
     state: { sorting, globalFilter, rowSelection },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
@@ -93,33 +102,30 @@ export function DataTable<TData, TValue>({
       {searchPlaceholder || toolbar ? (
         <div className="flex flex-wrap items-center gap-2">
           {searchPlaceholder ? (
-            <div className="relative min-w-0 flex-1 sm:max-w-xs">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                value={globalFilter}
-                onChange={(e) => table.setGlobalFilter(e.target.value)}
-                placeholder={searchPlaceholder}
-                className="pl-9"
-                aria-label={searchPlaceholder}
-              />
-            </div>
+            <SearchInput
+              label={searchPlaceholder}
+              value={globalFilter}
+              onChange={table.setGlobalFilter}
+            />
           ) : null}
           {toolbar}
         </div>
       ) : null}
 
-      <Table>
-        <TableHeader>
+      <Table className="max-md:block">
+        <TableHeader className="max-md:hidden">
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id} className="hover:bg-transparent">
               {headerGroup.headers.map((header) => {
                 const canSort = header.column.getCanSort()
                 const sorted = header.column.getIsSorted()
                 return (
-                  <TableHead key={header.id}>
+                  <TableHead
+                    key={header.id}
+                    aria-sort={
+                      sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
+                    }
+                  >
                     {header.isPlaceholder ? null : canSort ? (
                       <button
                         type="button"
@@ -149,25 +155,30 @@ export function DataTable<TData, TValue>({
             </TableRow>
           ))}
         </TableHeader>
-        <TableBody>
+        <TableBody className="max-md:block">
           {hasRows ? (
             table.getRowModel().rows.map((row) => (
               <TableRow
                 key={row.id}
                 data-state={row.getIsSelected() ? "selected" : undefined}
+                className="max-md:block max-md:space-y-2 max-md:p-4"
               >
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
+                {row.getVisibleCells().map((cell, index) => (
+                  <TableCell
+                    key={cell.id}
+                    className="max-md:flex max-md:items-center max-md:justify-between max-md:gap-4 max-md:p-0"
+                  >
+                    {index > 0 ? <PhoneLabel header={cell.column.columnDef.header} /> : null}
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}
               </TableRow>
             ))
           ) : (
-            <TableRow>
+            <TableRow className="max-md:block">
               <TableCell
                 colSpan={columns.length}
-                className="h-24 text-center text-sm text-muted-foreground"
+                className="h-24 text-center text-sm text-muted-foreground max-md:block max-md:py-10"
               >
                 No results match your search.
               </TableCell>

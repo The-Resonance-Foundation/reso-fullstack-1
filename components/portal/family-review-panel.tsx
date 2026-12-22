@@ -9,13 +9,25 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
+import { SearchInput } from "@/components/ui/search-input"
 import { cn, initials } from "@/lib/utils"
-import type { FamilyForReviewer } from "@/lib/auth/dal"
+import type { FamilyForReviewer } from "@/lib/data/families"
 
 type Filter = "all" | "pending"
 
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending only" },
+]
+
+function matchesSearch(family: FamilyForReviewer, query: string) {
+  const students = family.students.map((s) => `${s.first_name} ${s.last_name}`).join(" ")
+  return `${family.parentName} ${family.parentEmail} ${students}`.toLowerCase().includes(query)
+}
+
 export function FamilyReviewPanel({ families }: { families: FamilyForReviewer[] }) {
   const [filter, setFilter] = useState<Filter>("all")
+  const [query, setQuery] = useState("")
 
   const pendingCount = useMemo(
     () =>
@@ -28,21 +40,22 @@ export function FamilyReviewPanel({ families }: { families: FamilyForReviewer[] 
   )
 
   const visibleFamilies = useMemo(() => {
-    if (filter === "all") return families
-    return families
+    const found = families.filter((family) => matchesSearch(family, query.trim().toLowerCase()))
+    if (filter === "all") return found
+    return found
       .map((family) => ({
         ...family,
         students: family.students.filter((student) => student.status === "pending"),
       }))
       .filter((family) => family.students.length > 0)
-  }, [families, filter])
+  }, [families, filter, query])
 
   if (families.length === 0) {
     return (
       <EmptyState
         icon={<HeartHandshake aria-hidden />}
         title="No registered parents yet"
-        description="Parents will appear here once they sign up and are scoped to your chapter."
+        description="Parents will appear here once they sign up and choose your chapter."
       />
     )
   }
@@ -65,39 +78,32 @@ export function FamilyReviewPanel({ families }: { families: FamilyForReviewer[] 
           </div>
         </div>
 
-        <div className="inline-flex items-center rounded-lg bg-muted p-1 text-muted-foreground">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => setFilter("all")}
-            className={cn(
-              "h-8 rounded-md px-3",
-              filter === "all" && "bg-background text-foreground shadow-sm"
-            )}
-          >
-            All
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => setFilter("pending")}
-            className={cn(
-              "h-8 rounded-md px-3",
-              filter === "pending" && "bg-background text-foreground shadow-sm"
-            )}
-          >
-            Pending only
-          </Button>
+        <div className="inline-flex items-center rounded-full bg-muted p-1 text-muted-foreground">
+          {FILTERS.map(({ value, label }) => (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+              className={cn("h-8", filter === value && "bg-card text-foreground shadow-sm")}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
       </div>
+
+      <SearchInput label="Search parents or students" value={query} onChange={setQuery} />
 
       {visibleFamilies.length === 0 ? (
         <EmptyState
           icon={<Users aria-hidden />}
-          title="No pending enrollments"
-          description="Every student enrollment in your chapter has been reviewed."
+          title={query ? "No families match" : "Nothing to review"}
+          description={
+            query ? "Try another name or email." : "You have reviewed every student enrollment."
+          }
         />
       ) : (
         <div className="space-y-4">
@@ -108,7 +114,7 @@ export function FamilyReviewPanel({ families }: { families: FamilyForReviewer[] 
                   <AvatarFallback>{initials(family.parentName)}</AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
-                  <p className="truncate font-serif text-lg font-semibold leading-tight">
+                  <p className="truncate text-lg font-semibold leading-tight">
                     {family.parentName}
                   </p>
                   <p className="truncate text-sm text-muted-foreground">
@@ -119,9 +125,7 @@ export function FamilyReviewPanel({ families }: { families: FamilyForReviewer[] 
               <CardContent className="space-y-3">
                 {family.students.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    {filter === "pending"
-                      ? "No pending students in this household."
-                      : "No students added yet — waiting for parent to enroll students in the portal after email confirmation."}
+                    No students yet. They show up here once the parent adds them.
                   </p>
                 ) : (
                   family.students.map((student) => (

@@ -1,16 +1,14 @@
-import * as Sentry from "@sentry/nextjs";
+import * as Sentry from "@sentry/nextjs"
+import { sentryOptions } from "@/lib/sentry"
 
-if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+if (sentryOptions.dsn) {
   Sentry.init({
-    dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
-    tracesSampleRate: 0.1,
-    replaysSessionSampleRate: 0,
-    replaysOnErrorSampleRate: 0,
+    ...sentryOptions,
     // Cloudflare Turnstile's third-party script reports transient client
     // errors (e.g. 300010 on some mobile browsers). The widget resets itself
-    // and recovers; paging on every mobile hiccup is pure noise.
+    // and recovers, so paging on every mobile hiccup is noise.
     ignoreErrors: [/\[Cloudflare Turnstile\]/],
-  });
+  })
 }
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart

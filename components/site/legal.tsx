@@ -18,3 +18,9 @@ export function LegalSection({ title, children }: { title: string; children: Rea
     </section>
   )
 }
+
+const LEGAL_EMAIL = "administrator@theresonancefoundation.org"
+
+export function LegalEmail() {
+  return <a href={`mailto:${LEGAL_EMAIL}`}>{LEGAL_EMAIL}</a>
+}

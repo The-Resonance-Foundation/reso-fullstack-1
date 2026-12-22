@@ -1,71 +1,40 @@
-import type { Metadata } from "next"
-import { Playfair_Display, Inter, Sora, DM_Sans } from "next/font/google"
-import { ThemeProvider } from "@/components/theme-provider"
+import type { Metadata, Viewport } from "next"
+import { Poppins } from "next/font/google"
+import { siteMetadata } from "@/content"
 import { Toaster } from "@/components/ui/sonner"
+import { publicSiteUrl } from "@/lib/config/url"
 import "./globals.css"
 
-const playfair = Playfair_Display({
+const poppins = Poppins({
   subsets: ["latin"],
-  variable: "--font-playfair",
-  display: "swap",
-})
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-})
-
-const sora = Sora({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-sora",
-  display: "swap",
-})
-
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  variable: "--font-dm",
+  weight: ["300", "400", "500", "600", "700", "800"],
+  variable: "--font-poppins",
   display: "swap",
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://theresonancefoundation.org"
-  ),
+  metadataBase: new URL(publicSiteUrl()),
   title: {
-    default: "The Resonance Foundation | Support Music Education Today",
+    default: siteMetadata.title,
     template: "%s | The Resonance Foundation",
   },
-  description:
-    "The Resonance Foundation is a non-profit organization dedicated to empowering young musicians by providing access to music education. Empowering Minds, Inspiring Change.",
-  icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+  description: siteMetadata.description,
+  openGraph: {
+    type: "website",
+    siteName: "The Resonance Foundation",
+    locale: "en_US",
   },
+  twitter: { card: "summary_large_image" },
 }
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+export const viewport: Viewport = { themeColor: "#2e3a68" }
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${playfair.variable} ${inter.variable} ${sora.variable} ${dmSans.variable}`}
-      suppressHydrationWarning
-    >
-      <body className="min-h-screen antialiased" suppressHydrationWarning>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-        >
-          {children}
-          <Toaster />
-        </ThemeProvider>
+    <html lang="en" className={poppins.variable} data-scroll-behavior="smooth">
+      <body className="min-h-screen antialiased">
+        {children}
+        <Toaster />
       </body>
     </html>
   )

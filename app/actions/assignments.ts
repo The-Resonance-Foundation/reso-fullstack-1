@@ -1,145 +1,110 @@
 "use server"
 
-import { revalidatePath } from "next/cache"
-import { canManageLessons, isParentAccount, isTutorAccount, verifySession } from "@/lib/auth/dal"
-import { revalidateTutorStudentPaths } from "@/lib/portal/revalidate-tutor"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
-import type { Assignment } from "@/types/database"
-import {
-  assignmentSchema,
-  updateAssignmentStatusSchema,
-  type AssignmentFormState,
-} from "@/lib/validations/phase23"
+import { invalidForm, type ActionState } from "@/lib/actions/state"
+import { isParentAccount, runsChapter, tutorsInChapter } from "@/lib/auth/permissions"
+import { verifySession } from "@/lib/auth/session"
+import { isActiveTutorOf } from "@/lib/lessons/access"
+import { revalidateTutorStudentPaths } from "@/lib/portal/revalidate"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { assignmentSchema, updateAssignmentStatusSchema } from "@/lib/validations/lessons"
 
 export async function createAssignment(
-  _prev: AssignmentFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AssignmentFormState> {
+): Promise<ActionState> {
   const validated = assignmentSchema.safeParse({
     studentId: formData.get("studentId"),
     title: formData.get("title"),
     description: formData.get("description") || undefined,
     dueDate: formData.get("dueDate") || undefined,
-    lessonId: formData.get("lessonId") || undefined,
   })
-
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
-  }
+  if (!validated.success) return invalidForm(validated.error)
 
   const user = await verifySession()
-  const isTutor = await isTutorAccount()
-  if (!isTutor) {
-    return { message: "Only tutors can create assignments." }
-  }
-
-  const supabase = await getServerClientOrThrow()
-
-  // Tutors may only assign homework to students actively assigned to them —
-  // being a tutor elsewhere in the chapter is not enough.
-  const { data: assignmentLink } = await supabase
-    .from("student_tutor_assignments")
-    .select("id")
-    .eq("student_id", validated.data.studentId)
-    .eq("tutor_user_id", user.id)
+  const { studentId, title, description, dueDate } = validated.data
+  const admin = createAdminClient()
+  const { data: student } = await admin
+    .from("students")
+    .select("id, chapter_id")
+    .eq("id", studentId)
     .eq("status", "active")
     .maybeSingle()
-
-  if (!assignmentLink) {
-    return { message: "You can only assign homework to your own students." }
+  if (!student || !(await isActiveTutorOf(user.id, student))) {
+    return { message: "You can only give homework to your own students." }
   }
 
-  const { error } = await supabase.from("assignments").insert({
-    student_id: validated.data.studentId,
+  const { error } = await admin.from("assignments").insert({
+    student_id: studentId,
     tutor_user_id: user.id,
-    lesson_id: validated.data.lessonId || null,
-    title: validated.data.title,
-    description: validated.data.description ?? null,
-    due_date: validated.data.dueDate || null,
+    title,
+    description: description ?? null,
+    due_date: dueDate ?? null,
     status: "assigned",
   })
-
   if (error) {
-    if (error.code === "23503") {
-      return { message: "Selected student could not be found." }
-    }
-    return { message: error.message }
+    console.error("createAssignment", error.message)
+    return { message: "We couldn't create the assignment. Please try again." }
   }
 
-  revalidateTutorStudentPaths(validated.data.studentId)
+  revalidateTutorStudentPaths(studentId)
   return { success: true, message: "Assignment created." }
 }
 
+/** Families hand work in; the tutor and chapter leaders can set any status. */
 export async function updateAssignmentStatus(
-  _prev: AssignmentFormState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AssignmentFormState> {
+): Promise<ActionState> {
   const validated = updateAssignmentStatusSchema.safeParse({
     assignmentId: formData.get("assignmentId"),
     status: formData.get("status"),
   })
-
-  if (!validated.success) {
-    return { errors: validated.error.flatten().fieldErrors }
-  }
+  if (!validated.success) return invalidForm(validated.error)
 
   const user = await verifySession()
-  const supabase = await getServerClientOrThrow()
-
-  const { data: assignment } = await supabase
+  const { assignmentId, status } = validated.data
+  const admin = createAdminClient()
+  const { data: assignment } = await admin
     .from("assignments")
-    .select("*")
-    .eq("id", validated.data.assignmentId)
+    .select("status, student_id, tutor_user_id")
+    .eq("id", assignmentId)
     .maybeSingle()
+  if (!assignment) return { message: "That assignment could not be found." }
 
-  if (!assignment) {
-    return { message: "Assignment not found." }
+  const { data: student } = await admin
+    .from("students")
+    .select("chapter_id, parent_user_id")
+    .eq("id", assignment.student_id)
+    .maybeSingle()
+  if (!student) return { message: "That assignment could not be found." }
+
+  const isStaff =
+    (assignment.tutor_user_id === user.id && (await tutorsInChapter(student.chapter_id))) ||
+    (await runsChapter(student.chapter_id))
+  const isParent = student.parent_user_id === user.id && (await isParentAccount())
+
+  if (!isStaff && !isParent) return { message: "You can't change this assignment." }
+  if (!isStaff && !(assignment.status === "assigned" && status === "submitted")) {
+    return { message: "You can mark homework submitted once. The tutor does the rest." }
   }
 
-  const record = assignment as Assignment
-  const isParent = await isParentAccount()
-  const isTutor = await isTutorAccount()
-
-  let parentOwnsStudent = false
-  if (isParent && validated.data.status === "submitted") {
-    const { data: ownStudent } = await supabase
-      .from("students")
-      .select("id")
-      .eq("id", record.student_id)
-      .eq("parent_user_id", user.id)
-      .maybeSingle()
-    parentOwnsStudent = Boolean(ownStudent)
-  }
-
-  if (parentOwnsStudent) {
-    // parents mark their own student's work submitted
-  } else if (isTutor && record.tutor_user_id === user.id) {
-    // tutors can set any status
-  } else {
-    const { data: student } = await supabase
-      .from("students")
-      .select("chapter_id")
-      .eq("id", record.student_id)
-      .maybeSingle()
-
-    const allowed = student
-      ? await canManageLessons(student.chapter_id)
-      : false
-    if (!allowed) {
-      return { message: "You are not authorized to update this assignment." }
-    }
-  }
-
-  const { error } = await supabase
+  const { data, error } = await admin
     .from("assignments")
-    .update({ status: validated.data.status })
-    .eq("id", validated.data.assignmentId)
-
+    .update({ status })
+    .eq("id", assignmentId)
+    .eq("status", assignment.status)
+    .select("id")
   if (error) {
-    return { message: error.message }
+    console.error("updateAssignmentStatus", error.message)
+    return { message: "We couldn't update the assignment. Please try again." }
+  }
+  if (!data.length) {
+    return { message: "Someone else just changed this assignment. Refresh to see the latest." }
   }
 
-  revalidatePath("/dashboard/assignments")
-  revalidateTutorStudentPaths(record.student_id)
-  return { success: true, message: "Assignment updated." }
+  revalidateTutorStudentPaths(assignment.student_id)
+  return {
+    success: true,
+    message: status === "submitted" ? "Marked submitted." : "Assignment updated.",
+  }
 }

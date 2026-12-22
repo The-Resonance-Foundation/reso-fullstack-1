@@ -1,40 +1,36 @@
 "use server"
 
-import { verifySession } from "@/lib/auth/dal"
-import { getServerClientOrThrow } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
-import type { NotificationFormState } from "@/lib/validations/phase45"
+import type { ActionState } from "@/lib/actions/state"
+import { verifySession } from "@/lib/auth/session"
+import { routes } from "@/lib/routes"
+import { getServerClientOrThrow } from "@/lib/supabase/server"
 
-export async function markNotificationRead(
-  _prev: NotificationFormState,
-  formData: FormData
-): Promise<NotificationFormState> {
-  const id = String(formData.get("id") ?? "")
-  if (!id) return { message: "Missing notification id." }
-
+/** Marks the signed-in member's own unread notifications, narrowed by `match`. */
+async function markRead(match: { id?: string; link_path?: string }): Promise<ActionState> {
   const user = await verifySession()
   const supabase = await getServerClientOrThrow()
   const { error } = await supabase
     .from("notifications")
     .update({ read_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("user_id", user.id)
-
-  if (error) return { message: error.message }
-  revalidatePath("/dashboard")
+    .match({ user_id: user.id, ...match })
+    .is("read_at", null)
+  if (error) {
+    console.error("markRead", error.message)
+    return { message: "Your notifications couldn't be updated. Please try again." }
+  }
+  revalidatePath(routes.portal.dashboard, "layout")
   return { success: true }
 }
 
-export async function markAllNotificationsRead(): Promise<NotificationFormState> {
-  const user = await verifySession()
-  const supabase = await getServerClientOrThrow()
-  const { error } = await supabase
-    .from("notifications")
-    .update({ read_at: new Date().toISOString() })
-    .eq("user_id", user.id)
-    .is("read_at", null)
+export async function markNotificationRead(id: string) {
+  return markRead({ id })
+}
 
-  if (error) return { message: error.message }
-  revalidatePath("/dashboard")
-  return { success: true }
+export async function markAllNotificationsRead() {
+  return markRead({})
+}
+
+export async function markConversationRead(conversationId: string) {
+  return markRead({ link_path: routes.portal.messageThread(conversationId) })
 }

@@ -3,8 +3,9 @@ import { redirect } from "next/navigation"
 import { LogPracticeDialog, PracticeOverview } from "@/components/portal/practice-panel"
 import { PageHeader } from "@/components/portal/page-header"
 import { Card, CardContent } from "@/components/ui/card"
-import { getStudentsForParent, isParentAccount } from "@/lib/auth/dal"
-import { getPracticeLogsForParent } from "@/lib/data/phase23"
+import { getStudentsForParent } from "@/lib/data/families"
+import { isParentAccount } from "@/lib/auth/permissions"
+import { getPracticeLogsForParent } from "@/lib/data/practice"
 
 export const metadata: Metadata = {
   title: "Practice Log",

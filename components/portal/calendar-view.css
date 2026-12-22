@@ -1,25 +1,11 @@
-/*
- * Scoped FullCalendar theming for the portal calendar.
- *
- * Everything here reads the app's design tokens through CSS variables
- * (defined in app/globals.css on :root/.light/.dark), so it automatically
- * tracks light/dark mode without any duplicated color literals. This file
- * is imported only by components/portal/calendar-view.tsx and every rule
- * is scoped under .portal-calendar, so it never leaks into other pages.
- *
- * The two category colors (maroon for lessons, amber for events) are set
- * inline per-event in calendar-view.tsx and intentionally are NOT design
- * tokens — they're a fixed categorical legend, matched here only in the
- * .portal-calendar-legend swatches for consistency.
- */
+/* FullCalendar, using the colors from app/globals.css. */
 
 .portal-calendar {
   /* FullCalendar's own CSS variable API — see fullcalendar.io/docs/css-variables */
   --fc-page-bg-color: transparent;
   --fc-neutral-bg-color: var(--muted);
   --fc-neutral-text-color: var(--muted-foreground);
-  /* Slightly stronger than --border so the grid reads on the glass surface. */
-  --fc-border-color: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --fc-border-color: var(--border);
 
   --fc-button-text-color: var(--foreground);
   --fc-button-bg-color: var(--card);
@@ -29,7 +15,7 @@
   --fc-button-active-bg-color: var(--primary);
   --fc-button-active-border-color: var(--primary);
 
-  --fc-today-bg-color: color-mix(in srgb, var(--primary) 16%, transparent);
+  --fc-today-bg-color: var(--gold-soft);
   --fc-now-indicator-color: var(--primary);
   --fc-highlight-color: color-mix(in srgb, var(--primary) 16%, transparent);
 
@@ -39,20 +25,39 @@
   --fc-small-font-size: 0.75rem;
 
   color: var(--foreground);
-  font-family: var(--font-dm, var(--font-inter)), system-ui, sans-serif;
 }
 
 .portal-calendar .fc-toolbar-title {
-  font-family: var(--font-sora, var(--font-playfair)), Georgia, serif;
   font-weight: 700;
   color: var(--foreground);
+}
+
+/* Phones: the month on its own line, buttons below it. */
+@media (max-width: 40rem) {
+  .portal-calendar .fc-header-toolbar {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .portal-calendar .fc-toolbar-chunk:nth-child(2) {
+    order: -1;
+    width: 100%;
+  }
+
+  .portal-calendar .fc-toolbar-title {
+    font-size: 1.25rem;
+  }
+
+  .portal-calendar .fc-event-time {
+    display: none;
+  }
 }
 
 .portal-calendar .fc-button {
   box-shadow: none !important;
   text-transform: capitalize;
   font-weight: 500;
-  border-radius: 0.5rem !important;
+  border-radius: 999px !important;
 }
 
 .portal-calendar .fc-button:focus-visible {
@@ -68,9 +73,7 @@
 .portal-calendar .fc-col-header-cell-cushion {
   color: var(--muted-foreground);
   font-weight: 600;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
 }
 
 .portal-calendar .fc-daygrid-day-number {

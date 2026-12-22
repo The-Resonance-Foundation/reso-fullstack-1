@@ -3,15 +3,21 @@
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
-import { getProfile, getUserRoles, verifySession } from "@/lib/auth/dal"
-import { sendRoleGrantedEmail } from "@/lib/email/lifecycle"
+import type { ActionState } from "@/lib/actions/state"
+import {
+  cancelPersonalEmailRequest,
+  confirmPersonalEmail,
+  requestPersonalEmail,
+} from "@/lib/auth/personal-email"
+import { getProfile, getUserRoles, verifySession } from "@/lib/auth/session"
+import { getAuthBaseUrl } from "@/lib/config/url"
+import { sendRoleGrantedEmail } from "@/lib/email/account"
+import { sendPersonalEmailAddedNotice, sendPersonalEmailRequest } from "@/lib/email/personal-email"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { ROLE_LABELS } from "@/types/roles"
 import { routes } from "@/lib/routes"
 
-export type AccountActionState =
-  | { message?: string; success?: boolean; errors?: Record<string, string[] | undefined> }
-  | undefined
+const TRY_AGAIN = "Something went wrong on our side. Please try again in a few minutes."
 
 const noteSchema = z.object({
   note: z
@@ -27,9 +33,9 @@ const noteSchema = z.object({
  * someone who did not go through an application (an existing officer, say).
  */
 export async function updateOnboardingNote(
-  _prev: AccountActionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AccountActionState> {
+): Promise<ActionState> {
   const user = await verifySession()
 
   const validated = noteSchema.safeParse({
@@ -46,11 +52,12 @@ export async function updateOnboardingNote(
     .eq("id", user.id)
 
   if (error) {
-    return { message: error.message }
+    console.error("onboarding note", error.message)
+    return { message: TRY_AGAIN }
   }
 
-  revalidatePath("/dashboard")
-  revalidatePath("/dashboard/admin/roles")
+  revalidatePath(routes.portal.dashboard)
+  revalidatePath(routes.portal.admin.roles)
 
   return {
     success: true,
@@ -61,18 +68,23 @@ export async function updateOnboardingNote(
 }
 
 const notificationEmailSchema = z.object({
-  notificationEmail: z.email({ error: "Enter a valid email address." }).trim(),
+  notificationEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.email({ error: "Enter a valid email address." })),
 })
 
 /**
  * A personal address that receives a copy of every portal email alongside
  * the account address. Members sign in with an address they may rarely
- * check; this makes sure notifications reach one they actually read.
+ * check; this makes sure notifications reach one they actually read. It takes
+ * effect once someone at that address confirms it.
  */
 export async function updateNotificationEmail(
-  _prev: AccountActionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AccountActionState> {
+): Promise<ActionState> {
   const user = await verifySession()
 
   const validated = notificationEmailSchema.safeParse({
@@ -82,49 +94,89 @@ export async function updateNotificationEmail(
     return { errors: validated.error.flatten().fieldErrors }
   }
 
-  const notificationEmail = validated.data.notificationEmail.toLowerCase()
+  const { notificationEmail } = validated.data
+  const profile = await getProfile()
   if (notificationEmail === user.email?.toLowerCase()) {
-    return {
-      message:
-        "That is already your account email. Add a different address, or leave this blank.",
-    }
+    return { message: "That is already your account email. Please add a different address." }
+  }
+  if (notificationEmail === profile?.notification_email) {
+    return { success: true, message: `Portal emails already go to ${notificationEmail}.` }
   }
 
-  const admin = createAdminClient()
-  const { error } = await admin
-    .from("profiles")
-    .update({ notification_email: notificationEmail })
-    .eq("id", user.id)
-
-  if (error) {
-    return { message: error.message }
+  const request = await requestPersonalEmail(user.id, notificationEmail)
+  if (!request) {
+    return { message: "You have changed this address a lot today. Please try again tomorrow." }
   }
 
-  revalidatePath("/dashboard")
-  revalidatePath("/dashboard/admin/roles")
+  const query = new URLSearchParams({ user: user.id, token: request.token })
+  const result = await sendPersonalEmailRequest({
+    to: notificationEmail,
+    accountEmail: user.email!,
+    idempotencyKey: request.sendKey,
+    confirmLink: `${getAuthBaseUrl()}/auth/personal-email?${query}`,
+  })
+  if (!result.sent) {
+    console.error("personal email request not sent", result.reason)
+    return { message: "We could not send a message to that address. Please try again later." }
+  }
 
   return {
     success: true,
-    message: `Saved. Portal emails will also go to ${notificationEmail}.`,
+    message: `Almost done. Open the email we sent to ${notificationEmail} to confirm it.`,
+  }
+}
+
+const confirmPersonalEmailSchema = z.object({ user: z.uuid(), token: z.string().min(1) })
+
+/** The button on /auth/personal-email. The token proves who owns the address, so no sign-in. */
+export async function confirmNotificationEmail(
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const link = confirmPersonalEmailSchema.safeParse(Object.fromEntries(formData))
+  const confirmed = link.success
+    ? await confirmPersonalEmail(link.data.user, link.data.token)
+    : null
+  if (!confirmed) {
+    return {
+      message: "That link has expired or was already used. Add the address again from the portal.",
+    }
+  }
+
+  if (confirmed.accountEmail) {
+    const result = await sendPersonalEmailAddedNotice({
+      to: confirmed.accountEmail,
+      personalEmail: confirmed.personalEmail,
+    })
+    if (!result.sent) console.error("personal email notice not sent", result.reason)
+  }
+
+  revalidatePath(routes.portal.dashboard)
+  revalidatePath(routes.portal.admin.roles)
+
+  return {
+    success: true,
+    message: `Done. Portal emails will also go to ${confirmed.personalEmail}.`,
   }
 }
 
 /** Stop copying portal emails to the personal address. */
-export async function clearNotificationEmail(): Promise<AccountActionState> {
+export async function clearNotificationEmail(): Promise<ActionState> {
   const user = await verifySession()
 
-  const admin = createAdminClient()
-  const { error } = await admin
+  await cancelPersonalEmailRequest(user.id)
+  const { error } = await createAdminClient()
     .from("profiles")
     .update({ notification_email: null })
     .eq("id", user.id)
 
   if (error) {
-    return { message: error.message }
+    console.error("clear personal email", error.message)
+    return { message: TRY_AGAIN }
   }
 
-  revalidatePath("/dashboard")
-  revalidatePath("/dashboard/admin/roles")
+  revalidatePath(routes.portal.dashboard)
+  revalidatePath(routes.portal.admin.roles)
 
   return { success: true, message: "Removed. Emails go to your account address only." }
 }
@@ -141,9 +193,9 @@ const transferSchema = z.object({
  * holding a role already must go through an administrator.
  */
 export async function transferToParentAccount(
-  _prev: AccountActionState,
+  _prev: ActionState,
   formData: FormData
-): Promise<AccountActionState> {
+): Promise<ActionState> {
   const user = await verifySession()
 
   const validated = transferSchema.safeParse({
@@ -182,7 +234,8 @@ export async function transferToParentAccount(
   })
 
   if (error && error.code !== "23505") {
-    return { message: error.message }
+    console.error("transfer to parent account", error.message)
+    return { message: TRY_AGAIN }
   }
 
   await admin.from("audit_logs").insert({
@@ -208,6 +261,6 @@ export async function transferToParentAccount(
     chapterName: chapter.name,
   })
 
-  revalidatePath("/dashboard")
+  revalidatePath(routes.portal.dashboard)
   redirect(routes.portal.students)
 }

@@ -2,18 +2,16 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
-import { TutorStudentHub } from "@/components/portal/tutor-students-panel"
+import { TutorStudentHub } from "@/components/portal/tutor-student-hub"
 import { PageHeader } from "@/components/portal/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { isTutorAccount } from "@/lib/auth/dal"
-import {
-  getAssignedStudentForTutor,
-  getAssignmentsForStudent,
-  getLessonsForStudent,
-  getPracticeLogsForStudent,
-  getStudentResourcesForTutor,
-} from "@/lib/data/phase23"
+import { isTutorAccount } from "@/lib/auth/permissions"
+import { getAssignedStudentForTutor } from "@/lib/data/tutoring"
+import { getAssignmentsForStudent } from "@/lib/data/assignments"
+import { getLessonsForStudent } from "@/lib/data/lessons"
+import { getPracticeLogsForStudent } from "@/lib/data/practice"
+import { getStudentResourcesForTutor } from "@/lib/data/resources"
 import { routes } from "@/lib/routes"
 
 export async function generateMetadata({

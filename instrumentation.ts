@@ -1,17 +1,15 @@
-import * as Sentry from "@sentry/nextjs";
+import * as Sentry from "@sentry/nextjs"
+import { sentryOptions } from "@/lib/sentry"
 
 export async function register() {
-  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  if (!sentryOptions.dsn) return
   Sentry.init({
-    dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
-    tracesSampleRate: 0.1,
-    enableLogs: false,
+    ...sentryOptions,
     // Expected during deployments: a browser holding a page from an older
     // deployment submits a server action that no longer exists in the new
-    // one. The error page tells the visitor to refresh; alerting on every
-    // deploy is noise.
+    // one. The error page tells the visitor to refresh.
     ignoreErrors: ["Failed to find Server Action"],
-  });
+  })
 }
 
-export const onRequestError = Sentry.captureRequestError;
+export const onRequestError = Sentry.captureRequestError

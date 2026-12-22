@@ -1,40 +1,29 @@
 import "server-only"
 
 import { cache } from "react"
-import { getSession, getUserRoles } from "@/lib/auth/dal"
+import { canViewDonations } from "@/lib/auth/permissions"
+import { verifySession } from "@/lib/auth/session"
+import { DONATION_ACTIONS } from "@/lib/data/audit-logs"
+import { fetchAll } from "@/lib/data/fetch-all"
+import { getVolunteersForReviewer } from "@/lib/data/members"
+import { getPendingReviews } from "@/lib/data/nav-badges"
+import { getProfilesById } from "@/lib/data/profiles"
+import { getScopedChapterIds, inScope } from "@/lib/data/scope"
+import { countByWeek, recentWeeks, startOfWeek } from "@/lib/data/weekly"
+import { dateKey } from "@/lib/format/date"
+import { addDays, dayRange } from "@/lib/reminders/days"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getServerClientOrThrow } from "@/lib/supabase/server"
-import { isOrgAdmin } from "@/types/enums"
+import { sumVolunteerHours } from "@/lib/volunteer/totals"
 
-/**
- * Role-aware dashboard stats. Counts use head+count queries (no row
- * transfer); trends use the RLS-respecting SQL RPCs from the hardening
- * migration. Everything is React-cache()d per request.
- */
+/** Numbers for the dashboard. Days, weeks and months are in our own time zone. */
 
-function startOfDayISO(daysAgo: number): string {
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  d.setDate(d.getDate() - daysAgo)
-  return d.toISOString()
-}
+const COUNT_ONLY = { count: "exact", head: true } as const
 
-function inDaysISO(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() + days)
-  return d.toISOString()
-}
-
-/** Chapter ids the caller manages, or null when org-wide (admin). */
-const getReviewerChapterScope = cache(async (): Promise<string[] | null> => {
-  const roles = await getUserRoles()
-  const roleNames = roles.map((r) => r.role)
-  if (isOrgAdmin(roleNames)) return null
-  return roles
-    .filter((r) => ["chapter_officer", "chapter_president"].includes(r.role))
-    .map((r) => r.chapter_id)
-    .filter(Boolean) as string[]
-})
+const now = () => new Date().toISOString()
+const startOfDay = (day: string) => dayRange(day).from
+const startOfMonth = () => `${dateKey().slice(0, 7)}-01`
+const startOfYear = () => `${dateKey().slice(0, 4)}-01-01`
 
 export type AdminDashboardStats = {
   activeStudents: number
@@ -48,109 +37,49 @@ export type AdminDashboardStats = {
 }
 
 export const getAdminDashboardStats = cache(async (): Promise<AdminDashboardStats> => {
-  const user = await getSession()
-  if (!user) throw new Error("Not authenticated")
-
-  const supabase = await getServerClientOrThrow()
+  const chapterIds = await getScopedChapterIds()
   const admin = createAdminClient()
-  const chapterIds = await getReviewerChapterScope()
 
-  const monthStart = new Date()
-  monthStart.setDate(1)
-  monthStart.setHours(0, 0, 0, 0)
-
-  let activeStudentsQ = supabase
-    .from("students")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "active")
-  if (chapterIds) activeStudentsQ = activeStudentsQ.in("chapter_id", chapterIds)
-
-  let pendingStudentsQ = supabase
-    .from("students")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "pending")
-  if (chapterIds) pendingStudentsQ = pendingStudentsQ.in("chapter_id", chapterIds)
-
-  // user_roles RLS hides other users' rows, so member counts go through the
-  // admin client with the same JS chapter scoping the rest of the DAL uses.
-  let activeTutorsQ = admin
+  const activeTutors = admin
     .from("user_roles")
-    .select("*", { count: "exact", head: true })
-    .eq("role", "tutor")
-    .eq("status", "active")
-  if (chapterIds) activeTutorsQ = activeTutorsQ.in("chapter_id", chapterIds)
-
-  let activeVolunteersQ = admin
-    .from("user_roles")
-    .select("*", { count: "exact", head: true })
-    .eq("role", "volunteer")
-    .eq("status", "active")
-  if (chapterIds) activeVolunteersQ = activeVolunteersQ.in("chapter_id", chapterIds)
-
-  let upcomingLessonsQ = supabase
+    .select("*", COUNT_ONLY)
+    .match({ role: "tutor", status: "active" })
+  const activeStudents = admin.from("students").select("*", COUNT_ONLY).eq("status", "active")
+  const upcomingLessons = admin
     .from("lessons")
-    .select("*", { count: "exact", head: true })
+    .select("*", COUNT_ONLY)
     .eq("status", "scheduled")
-    .gte("scheduled_start", new Date().toISOString())
-    .lte("scheduled_start", inDaysISO(7))
-  if (chapterIds) upcomingLessonsQ = upcomingLessonsQ.in("chapter_id", chapterIds)
-
-  let pendingApplicantsQ = supabase
-    .from("applicants")
-    .select("*", { count: "exact", head: true })
-    .in("stage", ["interested", "applied"])
-  if (chapterIds) pendingApplicantsQ = pendingApplicantsQ.in("chapter_id", chapterIds)
-
-  let pendingHoursQ = supabase
-    .from("volunteer_hours")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "pending")
-  if (chapterIds) pendingHoursQ = pendingHoursQ.in("chapter_id", chapterIds)
-
-  let monthHoursQ = supabase
+    .gte("scheduled_start", now())
+    .lt("scheduled_start", startOfDay(addDays(dateKey(), 7)))
+  const hoursThisMonth = admin
     .from("volunteer_hours")
     .select("hours")
     .eq("status", "approved")
-    .gte("activity_date", monthStart.toISOString().slice(0, 10))
-    .limit(1000)
-  if (chapterIds) monthHoursQ = monthHoursQ.in("chapter_id", chapterIds)
+    .gte("activity_date", startOfMonth())
+    .order("id")
 
-  const [
-    activeStudents,
-    pendingStudents,
-    activeTutors,
-    activeVolunteers,
-    upcomingLessons,
-    pendingApplicants,
-    pendingHours,
-    monthHours,
-  ] = await Promise.all([
-    activeStudentsQ,
-    pendingStudentsQ,
-    activeTutorsQ,
-    activeVolunteersQ,
-    upcomingLessonsQ,
-    pendingApplicantsQ,
-    pendingHoursQ,
-    monthHoursQ,
+  const [students, tutors, volunteers, lessons, hours, pending] = await Promise.all([
+    inScope(activeStudents, chapterIds),
+    inScope(activeTutors, chapterIds),
+    getVolunteersForReviewer(),
+    inScope(upcomingLessons, chapterIds),
+    fetchAll<{ hours: number }>("hoursThisMonth", inScope(hoursThisMonth, chapterIds)),
+    getPendingReviews(),
   ])
 
   return {
-    activeStudents: activeStudents.count ?? 0,
-    pendingStudents: pendingStudents.count ?? 0,
-    activeTutors: activeTutors.count ?? 0,
-    activeVolunteers: activeVolunteers.count ?? 0,
-    upcomingLessons7d: upcomingLessons.count ?? 0,
-    pendingApplicants: pendingApplicants.count ?? 0,
-    pendingVolunteerHours: pendingHours.count ?? 0,
-    volunteerHoursThisMonth: (monthHours.data ?? []).reduce(
-      (sum, row) => sum + Number(row.hours ?? 0),
-      0
-    ),
+    activeStudents: students.count ?? 0,
+    pendingStudents: pending.students,
+    activeTutors: tutors.count ?? 0,
+    activeVolunteers: volunteers.filter(({ status }) => status === "active").length,
+    upcomingLessons7d: lessons.count ?? 0,
+    pendingApplicants: pending.applicants,
+    pendingVolunteerHours: pending.hours,
+    volunteerHoursThisMonth: sumVolunteerHours(hours),
   }
 })
 
-export type MonthlyDonationPoint = {
+type MonthlyDonationPoint = {
   month: string
   total: number
   count: number
@@ -176,74 +105,27 @@ export const getDonationSeries = cache(
   }
 )
 
-export type DonationTotals = {
-  completedCount: number
-  totalAmount: number
-  last30DaysAmount: number
-}
-
-export const getDonationTotalsForDashboard = cache(
-  async (): Promise<DonationTotals> => {
-    const supabase = await getServerClientOrThrow()
-    const { data, error } = await supabase.rpc("get_donation_totals")
-    if (error) {
-      console.error("getDonationTotalsForDashboard", error.message)
-      return { completedCount: 0, totalAmount: 0, last30DaysAmount: 0 }
-    }
-    const row = Array.isArray(data) ? data[0] : data
-    return {
-      completedCount: Number(row?.completed_count ?? 0),
-      totalAmount: Number(row?.total_amount ?? 0),
-      last30DaysAmount: Number(row?.last_30_days_amount ?? 0),
-    }
-  }
-)
-
 export type WeeklyLessonPoint = {
   weekStart: string
   count: number
 }
 
-/** Completed + scheduled lessons per week for the last `weeks` weeks. */
-export const getLessonsPerWeek = cache(
-  async (weeks = 8): Promise<WeeklyLessonPoint[]> => {
-    const supabase = await getServerClientOrThrow()
-    const chapterIds = await getReviewerChapterScope()
-
-    let query = supabase
-      .from("lessons")
-      .select("scheduled_start")
-      .gte("scheduled_start", startOfDayISO(weeks * 7))
-      .lte("scheduled_start", new Date().toISOString())
-      .neq("status", "cancelled")
-      .limit(2000)
-    if (chapterIds) query = query.in("chapter_id", chapterIds)
-
-    const { data, error } = await query
-    if (error) {
-      console.error("getLessonsPerWeek", error.message)
-      return []
-    }
-
-    // Bucket by ISO week starting Monday.
-    const buckets = new Map<string, number>()
-    for (let i = weeks - 1; i >= 0; i--) {
-      const d = new Date()
-      d.setHours(0, 0, 0, 0)
-      d.setDate(d.getDate() - d.getDay() - i * 7 + 1)
-      buckets.set(d.toISOString().slice(0, 10), 0)
-    }
-    for (const row of data ?? []) {
-      const d = new Date(row.scheduled_start)
-      d.setHours(0, 0, 0, 0)
-      d.setDate(d.getDate() - d.getDay() + 1)
-      const key = d.toISOString().slice(0, 10)
-      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1)
-    }
-
-    return [...buckets.entries()].map(([weekStart, count]) => ({ weekStart, count }))
-  }
-)
+/** Lessons held each week, including this week so far. */
+export const getLessonsPerWeek = cache(async (count = 8): Promise<WeeklyLessonPoint[]> => {
+  const weeks = recentWeeks(dateKey(), count)
+  const query = createAdminClient()
+    .from("lessons")
+    .select("scheduled_start")
+    .gte("scheduled_start", startOfDay(weeks[0]))
+    .lte("scheduled_start", now())
+    .neq("status", "cancelled")
+    .order("id")
+  const lessons = await fetchAll<{ scheduled_start: string }>(
+    "getLessonsPerWeek",
+    inScope(query, await getScopedChapterIds())
+  )
+  return countByWeek(lessons.map((lesson) => lesson.scheduled_start), weeks)
+})
 
 export type ActivityItem = {
   id: string
@@ -255,27 +137,25 @@ export type ActivityItem = {
 
 export const getRecentActivity = cache(async (): Promise<ActivityItem[]> => {
   const supabase = await getServerClientOrThrow()
-  const { data, error } = await supabase
+  let query = supabase
     .from("audit_logs")
     .select("id, summary, action, created_at, actor_user_id")
     .order("created_at", { ascending: false })
     .limit(8)
+  if (!(await canViewDonations())) {
+    query = query.not("action", "in", `(${DONATION_ACTIONS.join(",")})`)
+  }
+  const { data, error } = await query
+  if (error) console.error("getRecentActivity", error.message)
 
-  if (error || !data?.length) return []
-
-  const actorIds = [...new Set(data.map((r) => r.actor_user_id).filter(Boolean))]
-  const admin = createAdminClient()
-  const { data: profiles } = actorIds.length
-    ? await admin.from("profiles").select("id, full_name").in("id", actorIds)
-    : { data: [] }
-  const nameById = new Map((profiles ?? []).map((p) => [p.id, p.full_name]))
-
-  return data.map((row) => ({
+  const rows = data ?? []
+  const actors = await getProfilesById(rows.map((row) => row.actor_user_id))
+  return rows.map((row) => ({
     id: row.id,
     summary: row.summary,
     action: row.action,
     createdAt: row.created_at,
-    actorName: row.actor_user_id ? (nameById.get(row.actor_user_id) ?? null) : null,
+    actorName: actors.get(row.actor_user_id)?.full_name ?? null,
   }))
 })
 
@@ -288,67 +168,54 @@ export type ParentDashboardStats = {
   practiceByDay: { day: string; minutes: number }[]
 }
 
-export const getParentDashboardStats = cache(
-  async (): Promise<ParentDashboardStats> => {
-    const user = await getSession()
-    if (!user) throw new Error("Not authenticated")
-    const supabase = await getServerClientOrThrow()
+/** The practice numbers cover the last seven days, ending today. */
+export const getParentDashboardStats = cache(async (): Promise<ParentDashboardStats> => {
+  const user = await verifySession()
+  const supabase = await getServerClientOrThrow()
+  const days = Array.from({ length: 7 }, (_, i) => addDays(dateKey(), i - 6))
 
-    const { data: students } = await supabase
-      .from("students")
-      .select("id, status")
-      .eq("parent_user_id", user.id)
+  const { data } = await supabase
+    .from("students")
+    .select("id, status")
+    .eq("parent_user_id", user.id)
+  const students = data ?? []
+  const studentIds = students.map((student) => student.id)
 
-    const studentIds = (students ?? []).map((s) => s.id)
+  const [lessons, assignments, practice] = await Promise.all([
+    supabase
+      .from("lessons")
+      .select("*", COUNT_ONLY)
+      .in("student_id", studentIds)
+      .eq("status", "scheduled")
+      .gte("scheduled_start", now()),
+    supabase
+      .from("assignments")
+      .select("*", COUNT_ONLY)
+      .in("student_id", studentIds)
+      .eq("status", "assigned"),
+    supabase
+      .from("practice_logs")
+      .select("minutes, practiced_on")
+      .in("student_id", studentIds)
+      .gte("practiced_on", days[0]),
+  ])
 
-    const [lessons, assignments, practice] = await Promise.all([
-      studentIds.length
-        ? supabase
-            .from("lessons")
-            .select("*", { count: "exact", head: true })
-            .in("student_id", studentIds)
-            .eq("status", "scheduled")
-            .gte("scheduled_start", new Date().toISOString())
-        : Promise.resolve({ count: 0 }),
-      studentIds.length
-        ? supabase
-            .from("assignments")
-            .select("*", { count: "exact", head: true })
-            .in("student_id", studentIds)
-            .eq("status", "assigned")
-        : Promise.resolve({ count: 0 }),
-      studentIds.length
-        ? supabase
-            .from("practice_logs")
-            .select("minutes, practiced_on")
-            .in("student_id", studentIds)
-            .gte("practiced_on", startOfDayISO(6).slice(0, 10))
-            .limit(500)
-        : Promise.resolve({ data: [] as { minutes: number; practiced_on: string }[] }),
-    ])
+  const practiceByDay = days.map((day) => ({
+    day,
+    minutes: (practice.data ?? [])
+      .filter((log) => log.practiced_on === day)
+      .reduce((total, log) => total + log.minutes, 0),
+  }))
 
-    const byDay = new Map<string, number>()
-    for (let i = 6; i >= 0; i--) {
-      byDay.set(startOfDayISO(i).slice(0, 10), 0)
-    }
-    let weekTotal = 0
-    for (const row of ("data" in practice ? practice.data : []) ?? []) {
-      weekTotal += row.minutes
-      if (byDay.has(row.practiced_on)) {
-        byDay.set(row.practiced_on, (byDay.get(row.practiced_on) ?? 0) + row.minutes)
-      }
-    }
-
-    return {
-      activeStudents: (students ?? []).filter((s) => s.status === "active").length,
-      pendingStudents: (students ?? []).filter((s) => s.status === "pending").length,
-      upcomingLessons: lessons.count ?? 0,
-      openAssignments: assignments.count ?? 0,
-      practiceMinutesThisWeek: weekTotal,
-      practiceByDay: [...byDay.entries()].map(([day, minutes]) => ({ day, minutes })),
-    }
+  return {
+    activeStudents: students.filter((student) => student.status === "active").length,
+    pendingStudents: students.filter((student) => student.status === "pending").length,
+    upcomingLessons: lessons.count ?? 0,
+    openAssignments: assignments.count ?? 0,
+    practiceMinutesThisWeek: practiceByDay.reduce((total, { minutes }) => total + minutes, 0),
+    practiceByDay,
   }
-)
+})
 
 export type TutorDashboardStats = {
   assignedStudents: number
@@ -357,57 +224,42 @@ export type TutorDashboardStats = {
   openAssignments: number
 }
 
-export const getTutorDashboardStats = cache(
-  async (): Promise<TutorDashboardStats> => {
-    const user = await getSession()
-    if (!user) throw new Error("Not authenticated")
-    const supabase = await getServerClientOrThrow()
+export const getTutorDashboardStats = cache(async (): Promise<TutorDashboardStats> => {
+  const user = await verifySession()
+  const supabase = await getServerClientOrThrow()
+  const week = startOfWeek(dateKey())
 
-    const monthStart = new Date()
-    monthStart.setDate(1)
-    monthStart.setHours(0, 0, 0, 0)
+  const [students, lessons, hours, assignments] = await Promise.all([
+    supabase
+      .from("student_tutor_assignments")
+      .select("*", COUNT_ONLY)
+      .match({ tutor_user_id: user.id, status: "active" }),
+    supabase
+      .from("lessons")
+      .select("*", COUNT_ONLY)
+      .eq("tutor_user_id", user.id)
+      .neq("status", "cancelled")
+      .gte("scheduled_start", startOfDay(week))
+      .lt("scheduled_start", startOfDay(addDays(week, 7))),
+    supabase
+      .from("volunteer_hours")
+      .select("hours")
+      .eq("user_id", user.id)
+      .neq("status", "rejected")
+      .gte("activity_date", startOfMonth()),
+    supabase
+      .from("assignments")
+      .select("*", COUNT_ONLY)
+      .match({ tutor_user_id: user.id, status: "submitted" }),
+  ])
 
-    const weekStart = new Date()
-    weekStart.setHours(0, 0, 0, 0)
-    weekStart.setDate(weekStart.getDate() - weekStart.getDay() + 1)
-
-    const [students, lessons, hours, assignments] = await Promise.all([
-      supabase
-        .from("student_tutor_assignments")
-        .select("*", { count: "exact", head: true })
-        .eq("tutor_user_id", user.id)
-        .eq("status", "active"),
-      supabase
-        .from("lessons")
-        .select("*", { count: "exact", head: true })
-        .eq("tutor_user_id", user.id)
-        .neq("status", "cancelled")
-        .gte("scheduled_start", weekStart.toISOString())
-        .lte("scheduled_start", inDaysISO(7)),
-      supabase
-        .from("volunteer_hours")
-        .select("hours")
-        .eq("user_id", user.id)
-        .gte("activity_date", monthStart.toISOString().slice(0, 10))
-        .limit(500),
-      supabase
-        .from("assignments")
-        .select("*", { count: "exact", head: true })
-        .eq("tutor_user_id", user.id)
-        .eq("status", "submitted"),
-    ])
-
-    return {
-      assignedStudents: students.count ?? 0,
-      lessonsThisWeek: lessons.count ?? 0,
-      hoursThisMonth: (hours.data ?? []).reduce(
-        (sum, row) => sum + Number(row.hours ?? 0),
-        0
-      ),
-      openAssignments: assignments.count ?? 0,
-    }
+  return {
+    assignedStudents: students.count ?? 0,
+    lessonsThisWeek: lessons.count ?? 0,
+    hoursThisMonth: sumVolunteerHours(hours.data ?? []),
+    openAssignments: assignments.count ?? 0,
   }
-)
+})
 
 export type VolunteerDashboardStats = {
   approvedHoursThisYear: number
@@ -415,43 +267,29 @@ export type VolunteerDashboardStats = {
   certificates: number
 }
 
-export const getVolunteerDashboardStats = cache(
-  async (): Promise<VolunteerDashboardStats> => {
-    const user = await getSession()
-    if (!user) throw new Error("Not authenticated")
-    const supabase = await getServerClientOrThrow()
+export const getVolunteerDashboardStats = cache(async (): Promise<VolunteerDashboardStats> => {
+  const user = await verifySession()
+  const supabase = await getServerClientOrThrow()
 
-    const yearStart = new Date(new Date().getFullYear(), 0, 1)
+  const [approved, pending, certificates] = await Promise.all([
+    supabase
+      .from("volunteer_hours")
+      .select("hours")
+      .match({ user_id: user.id, status: "approved" })
+      .gte("activity_date", startOfYear()),
+    supabase
+      .from("volunteer_hours")
+      .select("hours")
+      .match({ user_id: user.id, status: "pending" }),
+    supabase.from("certificates").select("*", COUNT_ONLY).eq("user_id", user.id),
+  ])
 
-    const [approved, pending, certs] = await Promise.all([
-      supabase
-        .from("volunteer_hours")
-        .select("hours")
-        .eq("user_id", user.id)
-        .eq("status", "approved")
-        .gte("activity_date", yearStart.toISOString().slice(0, 10))
-        .limit(1000),
-      supabase
-        .from("volunteer_hours")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .eq("status", "pending"),
-      supabase
-        .from("certificates")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", user.id),
-    ])
-
-    return {
-      approvedHoursThisYear: (approved.data ?? []).reduce(
-        (sum, row) => sum + Number(row.hours ?? 0),
-        0
-      ),
-      pendingHours: pending.count ?? 0,
-      certificates: certs.count ?? 0,
-    }
+  return {
+    approvedHoursThisYear: sumVolunteerHours(approved.data ?? []),
+    pendingHours: sumVolunteerHours(pending.data ?? []),
+    certificates: certificates.count ?? 0,
   }
-)
+})
 
 export type UpcomingEvent = {
   id: string

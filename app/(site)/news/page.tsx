@@ -2,10 +2,12 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Mark, PageHero, Photo } from "@/components/site/ui"
 import news from "@/content/news.json"
+import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "News",
   description: "Announcements, chapter updates and recaps from our clinics, camp and performances.",
+  alternates: { canonical: routes.news },
 }
 
 export default function NewsPage() {

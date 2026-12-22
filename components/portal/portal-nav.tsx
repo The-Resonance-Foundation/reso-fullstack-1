@@ -171,7 +171,7 @@ export function buildPortalNav(flags: PortalNavFlags): NavGroup[] {
     admin.push({ label: "Roles", href: routes.portal.admin.roles, icon: ShieldCheck })
   }
   if (flags.canAuditMessages) {
-    admin.push({ label: "Message Audit", href: routes.portal.messagesAudit, icon: Eye })
+    admin.push({ label: "Message Review", href: routes.portal.messagesAudit, icon: Eye })
   }
   if (flags.canViewDonations) {
     admin.push({ label: "Donations", href: routes.portal.admin.donations, icon: Coins })
@@ -186,22 +186,6 @@ export function buildPortalNav(flags: PortalNavFlags): NavGroup[] {
   return groups
 }
 
-/** Find the best-matching nav label for the current pathname (for header titles). */
-export function pageTitleFromNav(flags: PortalNavFlags, pathname: string): string {
-  let best: { label: string; length: number } | null = null
-  for (const group of buildPortalNav(flags)) {
-    for (const item of group.items) {
-      const matches = item.exact
-        ? pathname === item.href
-        : pathname === item.href || pathname.startsWith(`${item.href}/`)
-      if (matches && (!best || item.href.length > best.length)) {
-        best = { label: item.label, length: item.href.length }
-      }
-    }
-  }
-  return best?.label ?? "Portal"
-}
-
 type PortalNavProps = {
   flags: PortalNavFlags
   /** Distinguishes motion layout animations between desktop/mobile instances. */
@@ -211,22 +195,31 @@ type PortalNavProps = {
   badges?: Record<string, number>
 }
 
+/** The most specific item wins, so a page inside another item's page lights up once. */
+function findCurrent(pathname: string, groups: NavGroup[]) {
+  return groups
+    .flatMap((group) => group.items)
+    .filter(
+      ({ href, exact }) => pathname === href || (!exact && pathname.startsWith(`${href}/`))
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0]
+}
+
 export function PortalNav({ flags, instanceId, onNavigate, badges }: PortalNavProps) {
   const pathname = usePathname()
   const groups = buildPortalNav(flags)
+  const current = findCurrent(pathname, groups)
 
   return (
     <nav aria-label="Portal navigation" className="flex flex-col gap-4">
       {groups.map((group) => (
         <div key={group.label}>
-          <p className="mb-1.5 px-3 text-[10.5px] font-bold uppercase tracking-[.14em] text-foreground/55">
+          <p className="mb-1.5 px-3 text-xs font-semibold text-muted-foreground">
             {group.label}
           </p>
           <ul className="space-y-0.5">
             {group.items.map((item) => {
-              const active = item.exact
-                ? pathname === item.href
-                : pathname === item.href || pathname.startsWith(`${item.href}/`)
+              const active = item === current
               const Icon = item.icon
               const badge = badges?.[item.label]
               return (
@@ -234,7 +227,7 @@ export function PortalNav({ flags, instanceId, onNavigate, badges }: PortalNavPr
                   {active ? (
                     <motion.span
                       layoutId={`${instanceId}-active-pill`}
-                      className="nav-pill-active absolute inset-0 rounded-[11px]"
+                      className="absolute bg-primary inset-0 rounded-[11px]"
                       transition={{ type: "spring", stiffness: 400, damping: 32 }}
                     />
                   ) : null}
@@ -243,25 +236,25 @@ export function PortalNav({ flags, instanceId, onNavigate, badges }: PortalNavPr
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "group relative z-10 flex items-center gap-2.5 rounded-[11px] px-3 py-2 text-[13px] transition-[color,transform] duration-200",
+                      "group relative z-10 flex items-center gap-2.5 rounded-[11px] px-3 py-2 text-sm transition-[color,transform] duration-200",
                       active
-                        ? "font-bold text-[#251403]"
-                        : "font-medium text-[#C7B9A9] hover:translate-x-[3px] hover:text-foreground"
+                        ? "font-bold text-primary-foreground"
+                        : "font-medium text-foreground hover:translate-x-[3px] hover:bg-accent hover:text-foreground"
                     )}
                   >
                     <Icon
                       aria-hidden
                       className={cn(
                         "h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110",
-                        active ? "text-[#251403]" : "text-[#C7B9A9]/85"
+                        active ? "text-primary-foreground" : "text-muted-foreground"
                       )}
                     />
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     {badge ? (
                       <span
                         className={cn(
-                          "flex-none text-[11px] font-bold",
-                          active ? "text-[#2A1706]" : "text-[var(--acc-hi,#F8B269)]"
+                          "flex-none text-xs font-bold",
+                          active ? "text-primary-foreground" : "text-primary"
                         )}
                       >
                         {badge}

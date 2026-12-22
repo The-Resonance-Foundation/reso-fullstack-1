@@ -17,7 +17,7 @@ export default function LoginPage() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
-        <CardTitle className="font-serif text-2xl">Member Portal</CardTitle>
+        <CardTitle className="text-2xl">Member Portal</CardTitle>
         <CardDescription>
           Sign in to view your dashboard, applications, and chapter tools.
         </CardDescription>

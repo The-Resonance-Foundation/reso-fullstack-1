@@ -1,55 +1,22 @@
-import { createServerClient } from "@supabase/ssr"
-import { cookies } from "next/headers"
 import { NextResponse, type NextRequest } from "next/server"
-import type { EmailOtpType } from "@supabase/supabase-js"
+import { safeNext } from "@/lib/auth/safe-next"
+import { getServerClientOrThrow } from "@/lib/supabase/server"
 
+/** Where links from Supabase's own email templates land. */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url)
+  const { searchParams } = request.nextUrl
   const code = searchParams.get("code")
-  const tokenHash = searchParams.get("token_hash")
-  const type = searchParams.get("type") as EmailOtpType | null
-  const next = searchParams.get("next") ?? "/set-password"
 
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll()
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options)
-          })
-        },
-      },
-    }
-  )
-
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (error) {
-      return NextResponse.redirect(
-        `${origin}/login?error=${encodeURIComponent(error.message)}`
-      )
-    }
-  } else if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({
-      type,
-      token_hash: tokenHash,
-    })
-    if (error) {
-      return NextResponse.redirect(
-        `${origin}/login?error=${encodeURIComponent(error.message)}`
-      )
-    }
-  } else {
-    return NextResponse.redirect(
-      `${origin}/auth/confirm?next=${encodeURIComponent(next)}`
-    )
+  if (!code) {
+    const confirm = new URL("/auth/confirm", request.url)
+    confirm.search = searchParams.toString()
+    return NextResponse.redirect(confirm)
   }
 
-  return NextResponse.redirect(`${origin}${next}`)
+  const supabase = await getServerClientOrThrow()
+  const { error } = await supabase.auth.exchangeCodeForSession(code)
+  const destination = error
+    ? "/login?error=link_expired"
+    : safeNext(searchParams.get("next"), "/set-password")
+  return NextResponse.redirect(new URL(destination, request.url))
 }

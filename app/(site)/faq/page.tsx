@@ -8,6 +8,7 @@ import { routes } from "@/lib/routes"
 export const metadata: Metadata = {
   title: "FAQ",
   description: faq.pageSubtitle,
+  alternates: { canonical: routes.faq },
 }
 
 export default function FaqPage() {

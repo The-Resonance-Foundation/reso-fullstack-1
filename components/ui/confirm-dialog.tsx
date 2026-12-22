@@ -52,12 +52,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <Button
-            variant={destructive ? "default" : "secondary"}
-            className={
-              destructive
-                ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                : undefined
-            }
+            variant={destructive ? "destructive" : "default"}
             disabled={pending}
             onClick={() => {
               startTransition(async () => {

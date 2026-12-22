@@ -1,16 +1,14 @@
 "use client"
 
-import { useActionState } from "react"
 import Link from "next/link"
 import { signupParent, signupStaff } from "@/app/actions/auth"
-import {
-  ResendConfirmationForm,
-  SignupSuccessPanel,
-} from "@/components/auth/resend-confirmation-form"
+import { FormError } from "@/components/auth/form-error"
+import { ResendConfirmationForm } from "@/components/auth/resend-confirmation-form"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
-import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/forms/native-select"
 import { FormFieldError } from "@/components/forms/form-field-error"
+import { NativeSelect } from "@/components/forms/native-select"
+import { useFormAction } from "@/components/forms/use-form-action"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { Chapter } from "@/types/database"
@@ -22,18 +20,29 @@ type SignupFormProps = {
   chapters?: Chapter[]
 }
 
+/** The confirmation is much shorter than the form, so it can appear above the screen. */
+const bringIntoView = (element: HTMLElement | null) =>
+  element?.scrollIntoView({ block: "center" })
+
 export function SignupForm({ variant, chapters = [] }: SignupFormProps) {
-  const action = variant === "parent" ? signupParent : signupStaff
-  const [state, formAction, pending] = useActionState(action, undefined)
+  const { state, pending, onSubmit } = useFormAction(
+    variant === "parent" ? signupParent : signupStaff,
+    { quiet: true }
+  )
 
-  if (state?.success && state.message) {
-    return <SignupSuccessPanel message={state.message} email={state.email} />
-  }
-
-  if (state?.needsConfirmation && state.email) {
+  if (state?.success && state.email) {
     return (
-      <div className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
-        <p className="text-destructive">{state.message}</p>
+      <div
+        ref={bringIntoView}
+        className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-4 text-sm"
+      >
+        <p role="status" className="font-medium text-foreground">
+          {state.message}
+        </p>
+        <p className="text-muted-foreground">
+          If it hasn&apos;t arrived in a few minutes, check your spam folder, then send it
+          again.
+        </p>
         <ResendConfirmationForm email={state.email} />
       </div>
     )
@@ -42,7 +51,7 @@ export function SignupForm({ variant, chapters = [] }: SignupFormProps) {
   const isParent = variant === "parent"
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form method="post" onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="fullName">Full name</Label>
         <Input id="fullName" name="fullName" autoComplete="name" required />
@@ -94,8 +103,12 @@ export function SignupForm({ variant, chapters = [] }: SignupFormProps) {
           name="password"
           type="password"
           autoComplete="new-password"
+          aria-describedby="password-hint"
           required
         />
+        <p id="password-hint" className="text-xs text-muted-foreground">
+          At least 8 characters.
+        </p>
         <FormFieldError errors={state?.errors?.password} />
       </div>
 
@@ -134,10 +147,7 @@ export function SignupForm({ variant, chapters = [] }: SignupFormProps) {
         <FormFieldError errors={state?.errors?.consent} />
       </div>
 
-      {state?.message ? (
-        <p className="text-sm text-destructive">{state.message}</p>
-      ) : null}
-
+      <FormError state={state} />
       <TurnstileWidget resetSignal={state} />
 
       <Button

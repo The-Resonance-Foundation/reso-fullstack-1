@@ -11,7 +11,7 @@ export default function ForgotPasswordPage() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
-        <CardTitle className="font-serif text-2xl">Forgot password</CardTitle>
+        <CardTitle className="text-2xl">Forgot password</CardTitle>
         <CardDescription>
           Enter the email on your account and we&apos;ll send a link to choose a new
           password.

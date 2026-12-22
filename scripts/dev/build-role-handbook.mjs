@@ -15,7 +15,7 @@ const htmlPath = isAbsolute(input) ? input : join(ROOT, input)
 const outPath = isAbsolute(output) ? output : join(ROOT, output)
 
 const browser = await puppeteer.launch({
-  executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  channel: "chrome",
   headless: true,
 })
 const page = await browser.newPage()

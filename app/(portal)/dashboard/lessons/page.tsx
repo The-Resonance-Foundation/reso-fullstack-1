@@ -2,135 +2,168 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { CalendarClock } from "lucide-react"
-import { LessonsView, ScheduleLessonDialog } from "@/components/portal/lessons-panel"
 import { ExportCsvButton } from "@/components/portal/export-csv-button"
 import {
   ParentLessonRequestsSection,
   TutorLessonRequestQueue,
 } from "@/components/portal/lesson-requests-panel"
+import { LessonsView } from "@/components/portal/lessons/lessons-view"
+import { ScheduleLessonDialog } from "@/components/portal/lessons/schedule-lesson-dialog"
 import { PageHeader } from "@/components/portal/page-header"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import {
-  canManageLessons,
-  getStudentsForParent,
-  isParentAccount,
-  isTutorAccount,
-} from "@/lib/auth/dal"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { getDashboardContext } from "@/lib/auth/permissions"
+import { getStudentsForParent } from "@/lib/data/families"
 import {
   getLessonRequestsForParent,
   getLessonRequestsForTutor,
   getParentRequestContext,
 } from "@/lib/data/lesson-requests"
-import {
-  getAssignedStudentsForTutor,
-  getLessonsForUser,
-} from "@/lib/data/phase23"
+import { getLessonsForUser } from "@/lib/data/lessons"
+import { getAssignedStudentsForTutor } from "@/lib/data/tutoring"
 import { routes } from "@/lib/routes"
+import type { LessonWithTutor } from "@/types/database"
 
 export const metadata: Metadata = {
   title: "Lessons",
   description: "View and manage music lessons.",
 }
 
-export default async function LessonsPage() {
-  const [isTutor, isParent, canManage] = await Promise.all([
-    isTutorAccount(),
-    isParentAccount(),
-    canManageLessons(),
+async function TeachingLessons({ lessons }: { lessons: LessonWithTutor[] }) {
+  const [requests, students] = await Promise.all([
+    getLessonRequestsForTutor(),
+    getAssignedStudentsForTutor(),
   ])
 
-  // Tutors always get their own lessons view below — canManageLessons() is
-  // true for any tutor, so this only redirects users with none of the three
-  // roles (e.g. a volunteer-only account).
-  if (!isTutor && !isParent && !canManage) {
-    redirect("/dashboard")
+  return (
+    <div className="space-y-6">
+      <TutorLessonRequestQueue requests={requests} />
+      <LessonsView
+        lessons={lessons}
+        perspective="tutor"
+        emptyState={
+          <EmptyState
+            icon={<CalendarClock aria-hidden />}
+            title="No lessons yet"
+            description={
+              students.length
+                ? "Schedule your first lesson with one of your students."
+                : "A chapter officer needs to assign you a student first."
+            }
+            action={students.length ? <ScheduleLessonDialog students={students} /> : undefined}
+          />
+        }
+      />
+    </div>
+  )
+}
+
+async function FamilyLessons({ lessons }: { lessons: LessonWithTutor[] }) {
+  const [students, requests, context] = await Promise.all([
+    getStudentsForParent(),
+    getLessonRequestsForParent(),
+    getParentRequestContext(),
+  ])
+
+  if (!students.length) {
+    return (
+      <EmptyState
+        icon={<CalendarClock aria-hidden />}
+        title="Add a student first"
+        description="Add your child to your account, then lessons can be scheduled."
+        action={
+          <Button asChild variant="outline" size="sm">
+            <Link href={routes.portal.students}>Go to My Students</Link>
+          </Button>
+        }
+      />
+    )
   }
 
-  const perspective = isParent && !isTutor ? "parent" : isTutor ? "tutor" : "officer"
+  const studentIds = students.map((student) => student.id)
+  return (
+    <div className="space-y-6">
+      <ParentLessonRequestsSection requests={requests} context={context} />
+      <LessonsView
+        lessons={lessons.filter((lesson) => studentIds.includes(lesson.student_id))}
+        perspective="parent"
+        emptyState={
+          <EmptyState
+            icon={<CalendarClock aria-hidden />}
+            title="No lessons yet"
+            description="Lessons show up here once your tutor schedules them."
+          />
+        }
+      />
+    </div>
+  )
+}
 
-  const [lessons, assignedStudents, familyStudents, parentRequests, parentContext, tutorRequests] =
-    await Promise.all([
-      getLessonsForUser(),
-      isTutor ? getAssignedStudentsForTutor() : Promise.resolve([]),
-      isParent ? getStudentsForParent() : Promise.resolve([]),
-      isParent ? getLessonRequestsForParent() : Promise.resolve([]),
-      isParent
-        ? getParentRequestContext()
-        : Promise.resolve({ students: [] } as Awaited<ReturnType<typeof getParentRequestContext>>),
-      isTutor ? getLessonRequestsForTutor() : Promise.resolve([]),
-    ])
+function ChapterLessons({ lessons }: { lessons: LessonWithTutor[] }) {
+  return (
+    <LessonsView
+      lessons={lessons}
+      perspective="officer"
+      emptyState={
+        <EmptyState
+          icon={<CalendarClock aria-hidden />}
+          title="No lessons yet"
+          description="Every lesson in your chapter will show up here."
+        />
+      }
+    />
+  )
+}
 
-  const description =
-    perspective === "parent"
-      ? "Upcoming and past lessons for your students, including times, locations, and tutor notes."
-      : perspective === "tutor"
-        ? "Your scheduled and past lessons. Log attendance or update status right from a lesson."
-        : "Every lesson scheduled across your chapter."
+export default async function LessonsPage() {
+  const { user, isTutor, isParent, canReview } = await getDashboardContext()
+  if (!isTutor && !isParent && !canReview) redirect("/dashboard")
+
+  const lessons = await getLessonsForUser()
+
+  // People can teach, have children here, and run a chapter all at once.
+  const views = [
+    isTutor && {
+      label: "Teaching",
+      content: (
+        <TeachingLessons lessons={lessons.filter((lesson) => lesson.tutor_user_id === user.id)} />
+      ),
+    },
+    isParent && { label: "My family", content: <FamilyLessons lessons={lessons} /> },
+    canReview && { label: "Whole chapter", content: <ChapterLessons lessons={lessons} /> },
+  ].filter((view) => view !== false)
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="Lessons"
-        description={description}
+        description="Times, places, and notes for every lesson."
         actions={
           <div className="flex items-center gap-2">
-            {canManage ? <ExportCsvButton dataset="lessons" /> : null}
-            {perspective === "tutor" ? (
-              <ScheduleLessonDialog students={assignedStudents} />
-            ) : null}
+            {isTutor || canReview ? <ExportCsvButton dataset="lessons" /> : null}
+            {isTutor ? <ScheduleLessonDialog students={await getAssignedStudentsForTutor()} /> : null}
           </div>
         }
       />
 
-      {isTutor ? <TutorLessonRequestQueue requests={tutorRequests} /> : null}
-      {isParent ? (
-        <ParentLessonRequestsSection requests={parentRequests} context={parentContext} />
-      ) : null}
-
-      {perspective === "parent" && familyStudents.length === 0 ? (
-        <EmptyState
-          icon={<CalendarClock aria-hidden />}
-          title="Add a student first"
-          description="Enroll a student on your family account before lessons can be scheduled."
-          action={
-            <Button asChild variant="outline" size="sm">
-              <Link href={routes.portal.students}>Go to My Students</Link>
-            </Button>
-          }
-        />
+      {views.length === 1 ? (
+        views[0].content
       ) : (
-        <LessonsView
-          lessons={lessons}
-          perspective={perspective}
-          emptyState={
-            perspective === "tutor" ? (
-              <EmptyState
-                icon={<CalendarClock aria-hidden />}
-                title="No lessons yet"
-                description="Schedule your first lesson with an assigned student to get started."
-                action={<ScheduleLessonDialog students={assignedStudents} />}
-              />
-            ) : (
-              <EmptyState
-                icon={<CalendarClock aria-hidden />}
-                title="No lessons scheduled yet"
-                description={
-                  perspective === "parent"
-                    ? "Once a tutor is assigned, they will schedule lessons here. You can also check the calendar for chapter events."
-                    : "Lessons scheduled across the chapter will show up here."
-                }
-                action={
-                  perspective === "parent" ? (
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={routes.portal.calendar}>Open calendar</Link>
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )
-          }
-        />
+        <Tabs defaultValue={views[0].label}>
+          <TabsList>
+            {views.map((view) => (
+              <TabsTrigger key={view.label} value={view.label}>
+                {view.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {views.map((view) => (
+            <TabsContent key={view.label} value={view.label} className="pt-2">
+              {view.content}
+            </TabsContent>
+          ))}
+        </Tabs>
       )}
     </div>
   )

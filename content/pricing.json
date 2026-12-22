@@ -1,18 +1,11 @@
 {
   "lessons": {
     "group": {
-      "price": 0,
-      "currency": "USD",
-      "durationMinutes": 45,
       "description": "Group lessons are completely free and last 45 minutes"
     },
     "individual": {
-      "price": 0,
-      "currency": "USD",
-      "durationMinutes": 45,
       "description": "Individual lessons are completely free and last 45 minutes"
-    },
-    "financialAid": "Every lesson is 100% free. Cost is never a barrier to learning music."
+    }
   },
   "donationImpact": [
     {

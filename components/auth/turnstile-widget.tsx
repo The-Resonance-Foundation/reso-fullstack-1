@@ -56,10 +56,9 @@ export function TurnstileWidget({ resetSignal }: { resetSignal?: unknown }) {
     let cancelled = false
     loadScript(() => {
       if (cancelled || !containerRef.current || widgetIdRef.current !== null) return
-      // Auth pages render on the dark aurora surface, public pages on light.
       widgetIdRef.current = window.turnstile!.render(containerRef.current, {
         sitekey: SITE_KEY,
-        theme: containerRef.current.closest(".rf") ? "light" : "dark",
+        theme: "light",
         "response-field-name": "captchaToken",
         retry: "auto",
         "refresh-expired": "auto",

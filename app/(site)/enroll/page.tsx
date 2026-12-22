@@ -2,10 +2,12 @@ import type { Metadata } from "next"
 import { EnrollSteps } from "@/components/site/enroll-steps"
 import { Mark, PageHero, Ticks } from "@/components/site/ui"
 import { pricing } from "@/content"
+import { routes } from "@/lib/routes"
 
 export const metadata: Metadata = {
   title: "Enroll",
   description: "Sign up for free music lessons with The Resonance Foundation.",
+  alternates: { canonical: routes.enroll },
 }
 
 export default function EnrollPage() {

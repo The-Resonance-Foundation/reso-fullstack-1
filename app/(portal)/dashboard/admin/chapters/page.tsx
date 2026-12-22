@@ -1,15 +1,16 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { Building2, MapPin } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { StatusBadge } from "@/components/portal/status-badge"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader } from "@/components/portal/page-header"
 import { EditChapterDialog, NewChapterDialog } from "@/components/portal/chapter-form"
-import { canManageChapters, getAllChapters } from "@/lib/auth/dal"
+import { canManageChapters } from "@/lib/auth/permissions"
+import { getAllChapters } from "@/lib/data/chapters"
 
 export const metadata: Metadata = {
-  title: "Manage Chapters",
+  title: "Chapters",
   description: "Create and update organization chapters.",
 }
 
@@ -23,7 +24,7 @@ export default async function AdminChaptersPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
         title="Chapters"
-        description="Board members can create and update chapters used across enrollment and role assignment."
+        description="Families enroll in a chapter, and most roles belong to one."
         actions={<NewChapterDialog />}
       />
 
@@ -31,7 +32,7 @@ export default async function AdminChaptersPage() {
         <EmptyState
           icon={<Building2 aria-hidden />}
           title="No chapters yet"
-          description="Create your first chapter to start enrolling members and assigning roles."
+          description="Create your first chapter so families can enroll."
           action={<NewChapterDialog />}
         />
       ) : (
@@ -41,19 +42,8 @@ export default async function AdminChaptersPage() {
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-lg">{chapter.name}</CardTitle>
-                  <Badge
-                    className={
-                      chapter.status === "active"
-                        ? "bg-success/15 text-success border-transparent"
-                        : "bg-destructive/15 text-destructive border-transparent"
-                    }
-                  >
-                    {chapter.status.charAt(0).toUpperCase() + chapter.status.slice(1)}
-                  </Badge>
+                  <StatusBadge status={chapter.status} />
                 </div>
-                <CardDescription className="font-mono text-xs">
-                  {chapter.slug}
-                </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col justify-between gap-4">
                 {chapter.city ? (

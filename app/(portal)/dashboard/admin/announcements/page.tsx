@@ -3,10 +3,11 @@ import { redirect } from "next/navigation"
 import { AnnouncementComposer, AnnouncementList } from "@/components/portal/announcements-panel"
 import { PageHeader } from "@/components/portal/page-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { canReviewApplicants, getUserRoles } from "@/lib/auth/dal"
+import { canReviewApplicants } from "@/lib/auth/permissions"
+import { getActiveRoleNames } from "@/lib/auth/session"
 import { isBoard } from "@/types/enums"
-import { getActiveChapters } from "@/lib/data/chapters"
-import { getAnnouncementsForUser } from "@/lib/data/phase45"
+import { getManagedChapters } from "@/lib/data/chapters"
+import { getAnnouncementsForUser } from "@/lib/data/announcements"
 
 export const dynamic = "force-dynamic"
 
@@ -16,48 +17,38 @@ export const metadata: Metadata = {
 }
 
 export default async function AdminAnnouncementsPage() {
-  const [canReview, roles, allChapters, announcements] = await Promise.all([
-    canReviewApplicants(),
-    getUserRoles(),
-    getActiveChapters(),
+  if (!(await canReviewApplicants())) redirect("/dashboard")
+
+  const [roleNames, chapters, announcements] = await Promise.all([
+    getActiveRoleNames(),
+    getManagedChapters(),
     getAnnouncementsForUser(),
   ])
-
-  const roleNames = roles.map((r) => r.role)
-  const board = isBoard(roleNames)
-
-  if (!canReview && !board) redirect("/dashboard")
-
-  const officerChapters = roles
-    .filter((r) =>
-      ["chapter_officer", "chapter_president"].includes(r.role) && r.chapter_id
-    )
-    .reduce<{ id: string; name: string }[]>((acc, r) => {
-      if (!r.chapter_id || acc.some((c) => c.id === r.chapter_id)) return acc
-      acc.push({ id: r.chapter_id, name: r.chapters?.name ?? "Chapter" })
-      return acc
-    }, [])
-
-  const chapters = board
-    ? allChapters.map((c) => ({ id: c.id, name: c.name }))
-    : officerChapters
+  const onBoard = isBoard(roleNames)
+  const managedIds = new Set(chapters.map((chapter) => chapter.id))
+  const editable = announcements.filter((announcement) =>
+    announcement.chapter_id ? managedIds.has(announcement.chapter_id) : onBoard
+  )
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
       <PageHeader
         title="Publish announcements"
-        description="Chapter officers and presidents can publish to their chapter. Board members can publish organization-wide announcements."
+        description="Share news with a chapter. Board members can also post to everyone."
       />
 
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">New announcement</CardTitle>
           <CardDescription>
-            Members receive an in-app notification when published
+            Everyone it goes to gets a notification and an email.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <AnnouncementComposer chapters={chapters} />
+          <AnnouncementComposer
+            chapters={chapters.filter((chapter) => chapter.status === "active")}
+            canPostToEveryone={onBoard}
+          />
         </CardContent>
       </Card>
 
@@ -67,7 +58,10 @@ export default async function AdminAnnouncementsPage() {
           <CardDescription>Newest first</CardDescription>
         </CardHeader>
         <CardContent>
-          <AnnouncementList announcements={announcements} />
+          <AnnouncementList
+            announcements={announcements}
+            editableIds={editable.map((announcement) => announcement.id)}
+          />
         </CardContent>
       </Card>
     </div>

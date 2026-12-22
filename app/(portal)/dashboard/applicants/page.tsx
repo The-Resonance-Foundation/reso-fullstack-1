@@ -2,12 +2,9 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { ApplicantPipeline } from "@/components/portal/applicant-pipeline"
 import { PageHeader } from "@/components/portal/page-header"
-import {
-  canReviewApplicants,
-  getActiveRoleNames,
-  getApplicantsForReviewer,
-} from "@/lib/auth/dal"
-import { isBoard } from "@/types/enums"
+import { canReviewApplicants } from "@/lib/auth/permissions"
+import { getUserRoles, verifySession } from "@/lib/auth/session"
+import { getApplicantsForReviewer } from "@/lib/data/applicants"
 
 export const metadata: Metadata = {
   title: "Applicants",
@@ -18,18 +15,19 @@ export default async function ApplicantsPage() {
   const allowed = await canReviewApplicants()
   if (!allowed) redirect("/dashboard")
 
-  const [applicants, roleNames] = await Promise.all([
+  const [applicants, user, roles] = await Promise.all([
     getApplicantsForReviewer(),
-    getActiveRoleNames(),
+    verifySession(),
+    getUserRoles(),
   ])
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <PageHeader
-        title="Applicant pipeline"
-        description="Review tutor, officer, and volunteer applications from members who already have portal accounts. Accepting grants the role and provisions access immediately; rejecting sends a notification email when Resend is configured."
+        title="Applicants"
+        description="Read each application, then accept or reject it. Either way, we email the person. Accepting gives them their role right away."
       />
-      <ApplicantPipeline applicants={applicants} viewerIsBoard={isBoard(roleNames)} />
+      <ApplicantPipeline applicants={applicants} viewer={{ id: user.id, roles }} />
     </div>
   )
 }

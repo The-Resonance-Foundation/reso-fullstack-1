@@ -35,6 +35,7 @@ export const routes = {
     resources: "/dashboard/resources",
     calendar: "/dashboard/calendar",
     events: "/dashboard/events",
+    event: (id: string) => `/dashboard/events/${id}` as const,
     tutorStudents: "/dashboard/tutor/students",
     tutorStudent: (studentId: string) =>
       `/dashboard/tutor/students/${studentId}` as const,
@@ -43,6 +44,7 @@ export const routes = {
     messages: "/dashboard/messages",
     messageThread: (id: string) => `/dashboard/messages/${id}` as const,
     messagesAudit: "/dashboard/messages/audit",
+    messagesReview: (id: string) => `/dashboard/messages/audit/${id}` as const,
     announcements: "/dashboard/announcements",
     admin: {
       chapters: "/dashboard/admin/chapters",

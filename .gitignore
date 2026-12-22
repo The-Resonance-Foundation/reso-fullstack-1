@@ -48,3 +48,4 @@ supabase/.temp/
 .vercel
 .env*
 backups/
+!.env.example

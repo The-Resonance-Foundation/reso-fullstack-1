@@ -30,9 +30,6 @@ export type StudentStatus = (typeof STUDENT_STATUSES)[number]
 export const APPLICANT_TYPES = ["tutor", "officer", "volunteer"] as const
 export type ApplicantType = (typeof APPLICANT_TYPES)[number]
 
-/** @deprecated Legacy rows only — do not create new student applicants. */
-export const LEGACY_APPLICANT_TYPES = ["student", ...APPLICANT_TYPES] as const
-
 export const APPLICANT_STAGES = [
   "interested",
   "applied",
@@ -49,7 +46,7 @@ export const CONSENT_TYPES = [
   "code_of_conduct",
   "financial_aid",
 ] as const
-export type ConsentType = (typeof CONSENT_TYPES)[number]
+type ConsentType = (typeof CONSENT_TYPES)[number]
 
 /** Required guardian consents for v1 (checkbox bundle). */
 export const V1_REQUIRED_CONSENTS = [
@@ -66,7 +63,7 @@ export const OFFICER_POSITIONS = [
   "chapter_president",
 ] as const satisfies readonly AppRole[]
 
-/** Corporate-level positions that can be applied for — never tied to a chapter. */
+/** Organization-wide positions people can apply for. */
 export const CORPORATE_POSITIONS = [
   "corporate_officer",
   "program_administrator",
@@ -99,14 +96,6 @@ export function isOrgAdmin(roles: AppRole[]) {
 
 export function isBoard(roles: AppRole[]) {
   return roles.includes("board_of_director")
-}
-
-export function canManageChapter(roles: AppRole[], chapterId: string, roleChapterIds: (string | null)[]) {
-  if (isOrgAdmin(roles)) return true
-  return roles.some(
-    (role, index) =>
-      CHAPTER_OFFICER_ROLES.includes(role) && roleChapterIds[index] === chapterId
-  )
 }
 
 export const LESSON_REQUEST_STATUSES = [
@@ -214,44 +203,6 @@ export const AUDIT_ACTIONS = [
   "role_changed",
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
-
-export function isCorporateOfficer(roles: AppRole[]) {
-  return roles.includes("corporate_officer")
-}
-
-/** Donations are corporate-level finance: the board alone sees and records them. */
-export function canViewDonations(roles: AppRole[]) {
-  return isBoard(roles)
-}
-
-export function canManageDonations(roles: AppRole[]) {
-  return isBoard(roles)
-}
-
-export function canViewAuditLogs(roles: AppRole[]) {
-  return isBoard(roles) || isProgramAdmin(roles)
-}
-
-export function canWriteAuditLogs(roles: AppRole[]) {
-  return isBoard(roles) || isProgramAdmin(roles)
-}
-
-export function isProgramAdmin(roles: AppRole[]) {
-  return roles.includes("program_administrator")
-}
-
-export function canAuditMessageThreads(
-  roles: AppRole[],
-  roleChapterIds: (string | null)[],
-  chapterId: string
-) {
-  if (roles.includes("board_of_director")) return true
-  if (roles.includes("program_administrator")) return true
-  return roles.some(
-    (role, index) =>
-      role === "chapter_president" && roleChapterIds[index] === chapterId
-  )
-}
 
 export const DAYS_OF_WEEK = [
   "Sunday",
