@@ -3,6 +3,7 @@ import {
   chapterForPair,
   contactsFor,
   describeMember,
+  isBoardThread,
   mayTalk,
   type ActiveRole,
   type Tutoring,
@@ -165,5 +166,23 @@ describe("chapterForPair", () => {
     expect(chapterForPair("tutorB", "parent", mixed)).toBe("a")
     expect(chapterForPair("board", "parentB", roles)).toBe("b")
     expect(chapterForPair("board", "corporate", roles)).toBeNull()
+  })
+})
+
+describe("isBoardThread", () => {
+  const boardIds = new Set(["bea", "ben"])
+
+  it("covers a direct conversation where everyone is on the board", () => {
+    expect(isBoardThread("direct", ["bea", "ben"], boardIds)).toBe(true)
+    expect(isBoardThread("direct", ["bea", "admin"], boardIds)).toBe(false)
+  })
+
+  it("still covers it when the other account is gone", () => {
+    expect(isBoardThread("direct", ["bea"], boardIds)).toBe(true)
+  })
+
+  it("never covers a family's thread or an empty one", () => {
+    expect(isBoardThread("tutor_student", ["bea", "ben"], boardIds)).toBe(false)
+    expect(isBoardThread("direct", [], boardIds)).toBe(false)
   })
 })

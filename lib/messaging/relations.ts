@@ -52,6 +52,19 @@ export async function loadRoles(userIds?: string[]): Promise<ActiveRole[]> {
   }))
 }
 
+/** Everyone who is or was on the board, so old board threads stay private. */
+export async function loadBoardIds(): Promise<Set<string>> {
+  const rows = await fetchAll<{ user_id: string }>(
+    "loadBoardIds",
+    createAdminClient()
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "board_of_director")
+      .order("id")
+  )
+  return new Set(rows.map((row) => row.user_id))
+}
+
 /** Active assignments where this member is the tutor or the parent. */
 export async function loadTutoring(userId: string): Promise<Tutoring[]> {
   const assignments = () =>

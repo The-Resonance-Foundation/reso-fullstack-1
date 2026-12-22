@@ -9,10 +9,11 @@ import { getProfilesById } from "@/lib/data/profiles"
 import {
   contactsFor,
   describeMember,
+  isBoardThread,
   type Contact,
   type Tutoring,
 } from "@/lib/messaging/contacts"
-import { loadChildren, loadRoles, loadTutoring } from "@/lib/messaging/relations"
+import { loadBoardIds, loadChildren, loadRoles, loadTutoring } from "@/lib/messaging/relations"
 import { routes } from "@/lib/routes"
 import { getServerClientOrThrow } from "@/lib/supabase/server"
 import type { Conversation, Message } from "@/types/database"
@@ -153,6 +154,16 @@ export const getInbox = cache(async (): Promise<InboxThread[]> => {
   }))
 })
 
+const getBoardIds = cache(loadBoardIds)
+
+/** Leaders review their chapters' threads, but only the board reads its own. */
+async function canReviewRow(row: ConversationRow): Promise<boolean> {
+  if (!(await canAuditMessages(row.chapter_id))) return false
+  const memberIds = row.members.map((member) => member.user_id)
+  if (!isBoardThread(row.conversation_type, memberIds, await getBoardIds())) return true
+  return (await getUserRoles()).some((held) => held.role === "board_of_director")
+}
+
 /** Conversations the signed-in leader may review. */
 export async function getReviewableThreads(): Promise<ThreadSummary[]> {
   const roles = await getUserRoles()
@@ -167,7 +178,7 @@ export async function getReviewableThreads(): Promise<ThreadSummary[]> {
     )
   }
   const rows = await fetchAll<ConversationRow>("getReviewableThreads", query)
-  const allowed = await Promise.all(rows.map((row) => canAuditMessages(row.chapter_id)))
+  const allowed = await Promise.all(rows.map(canReviewRow))
   return summarize(rows.filter((_, i) => allowed[i]))
 }
 
@@ -187,7 +198,7 @@ export const getThread = cache(async (conversationId: string) => {
     ...thread,
     person: thread.members.find((m) => m.id !== user.id) ?? FORMER_MEMBER,
     isMember: thread.members.some((m) => m.id === user.id),
-    canReview: await canAuditMessages(thread.chapter_id),
+    canReview: await canReviewRow(data as unknown as ConversationRow),
     unread: (await getUnreadThreadLinks()).has(routes.portal.messageThread(thread.id)),
   }
 })

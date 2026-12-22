@@ -18,7 +18,7 @@ export default async function MessageAuditPage() {
     <div className="space-y-6">
       <PageHeader
         title="Message Review"
-        description="Read conversations between members to keep students safe. You see your own chapter, or every chapter if you oversee them all. Members are told that leaders can review messages."
+        description="Read conversations between members to keep students safe. You see your own chapter, or every chapter if you oversee them all. Messages between board members are open to the board only. Members are told that leaders can review messages."
       />
       <ReviewList threads={await getReviewableThreads()} />
     </div>

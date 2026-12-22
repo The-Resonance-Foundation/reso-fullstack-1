@@ -4,6 +4,7 @@ import {
   ORG_ADMIN_ROLES,
   STAFF_MESSAGING_ROLES,
   type AppRole,
+  type ConversationType,
 } from "@/types/enums"
 import { ROLE_LABELS } from "@/types/roles"
 
@@ -35,6 +36,17 @@ export type Tutoring = {
 }
 
 export type Child = { parentId: string; name: string }
+
+/**
+ * Messages between board members are for the board only, also after one of the
+ * accounts is deleted. A family's thread is
+ * never private, even when both people in it are on the board.
+ */
+export const isBoardThread = (
+  type: ConversationType,
+  memberIds: string[],
+  boardIds: Set<string>
+) => type === "direct" && memberIds.length > 0 && memberIds.every((id) => boardIds.has(id))
 
 type ContactKind = "Families" | "Tutors" | "Leaders" | "Volunteers" | "Organization"
 
