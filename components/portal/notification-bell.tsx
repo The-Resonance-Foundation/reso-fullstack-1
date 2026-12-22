@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
+import { useEffect, useState, useTransition } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import { motion } from "motion/react"
-import { Bell, CheckCheck, Inbox } from "lucide-react"
+import { Bell, CheckCheck, Inbox, MessageSquare } from "lucide-react"
 import { toast } from "sonner"
 import { markAllNotificationsRead, markNotificationRead } from "@/app/actions/notifications"
 import { useLiveRows } from "@/components/portal/use-live-rows"
@@ -20,11 +20,37 @@ type NotificationBellProps = {
 
 export function NotificationBell({ notifications, unreadCount }: NotificationBellProps) {
   const router = useRouter()
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
 
-  // Brings in the new notification, and the message list if that is open.
-  useLiveRows<Notification>({ table: "notifications", onInsert: () => router.refresh() })
+  useLiveRows<Notification>({
+    table: "notifications",
+    onInsert: (notification) => {
+      // Brings in the new notification, and the message list if that is open.
+      router.refresh()
+      if (notification.notification_type === "message") showMessage(notification)
+    },
+  })
+
+  // Opening a conversation from anywhere answers its pop-up.
+  useEffect(() => {
+    toast.dismiss(pathname)
+  }, [pathname])
+
+  /** One pop-up per conversation, and none for the one on screen. */
+  function showMessage(notification: Notification) {
+    const { title, body, link_path } = notification
+    if (!link_path || link_path === pathname) return
+    toast(title, {
+      id: link_path,
+      description: body,
+      icon: <MessageSquare className="h-5 w-5 text-primary" aria-hidden />,
+      position: "top-right",
+      duration: 8000,
+      action: { label: "Open", onClick: () => handleOpen(notification) },
+    })
+  }
 
   function handleOpen({ id, link_path, read_at }: Notification) {
     setOpen(false)
