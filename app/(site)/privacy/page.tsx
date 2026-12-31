@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: routes.privacy },
 }
 
-const LAST_UPDATED = "December 22, 2026"
+const LAST_UPDATED = "December 31, 2026"
 
 export default function PrivacyPolicyPage() {
   return (
@@ -70,6 +70,15 @@ export default function PrivacyPolicyPage() {
           to our public pages, for example which pages are read and what kind of device is
           used. It does not use cookies, and it does not run inside the member portal.
         </p>
+        <p>
+          <strong>Google Analytics.</strong> Our public pages also use Google Analytics,
+          loaded through Google Tag Manager. It sets cookies and sends Google
+          information about your visit, such as the pages you view, your device and
+          browser, and your approximate location. It does not load on sign-in pages or
+          in the member portal. You can block its cookies in your browser settings, or
+          use{" "}
+          <a href="https://tools.google.com/dlpage/gaoptout">Google&rsquo;s opt-out add-on</a>.
+        </p>
       </LegalSection>
 
       <LegalSection title="Children's privacy">
@@ -104,7 +113,7 @@ export default function PrivacyPolicyPage() {
           We share information only with the service providers that run our
           infrastructure: Supabase (database and authentication), Vercel (website
           hosting and visitor statistics), Resend (transactional email), PayPal (donation
-          processing), Cloudflare (bot protection), and Sentry (error reports). Each receives only what it needs to provide its
+          processing), Cloudflare (bot protection), Google (analytics), and Sentry (error reports). Each receives only what it needs to provide its
           service. We may also disclose information when required by law or to protect
           the safety of a child.
         </p>

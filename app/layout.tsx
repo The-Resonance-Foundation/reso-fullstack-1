@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import { Poppins } from "next/font/google"
+import { GoogleTag } from "@/components/site/google-tag"
 import { siteMetadata } from "@/content"
 import { Toaster } from "@/components/ui/sonner"
 import { publicSiteUrl } from "@/lib/config/url"
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen antialiased">
         {children}
         <Toaster />
+        <GoogleTag />
       </body>
     </html>
   )

@@ -1,9 +1,7 @@
 "use client"
 
 import { Analytics } from "@vercel/analytics/next"
-
-/** Where addresses hold record ids, sign-in links or other private details. */
-const PRIVATE = /^\/(dashboard|auth|login|signup|forgot-password|set-password)(\/|$)/
+import { isPrivatePath } from "@/lib/analytics/private-paths"
 
 /**
  * Counts visits to the public pages, without cookies. Only the page's own
@@ -14,7 +12,7 @@ export function VisitorStats() {
     <Analytics
       beforeSend={(event) => {
         const { origin, pathname } = new URL(event.url)
-        return PRIVATE.test(pathname) ? null : { ...event, url: origin + pathname }
+        return isPrivatePath(pathname) ? null : { ...event, url: origin + pathname }
       }}
     />
   )
